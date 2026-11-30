@@ -14,6 +14,9 @@ RUN pnpm build
 FROM alpine:3.22
 ARG PB_VERSION=0.28.4
 ARG PB_SHA256=44161d9e8838d3226fee7f2a857b8033f642ace1f3486a1125b99fd6b8b08532
+# tzdata: o PocketBase não embute a base de fusos (IANA). Sem ela, todo nome
+# como America/Sao_Paulo vira UTC e o planejamento do Avanço é recusado.
+RUN apk add --no-cache tzdata
 RUN wget -q -O /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip \
  && echo "${PB_SHA256}  /tmp/pb.zip" | sha256sum -c - \
  && mkdir -p /pb && unzip -q /tmp/pb.zip -d /pb && rm /tmp/pb.zip

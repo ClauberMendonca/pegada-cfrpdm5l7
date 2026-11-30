@@ -59,6 +59,9 @@ jobs:
           PB_ADMIN_EMAIL: ci@pegada.teste
           PB_ADMIN_SENHA: ci-${{ github.run_id }}-Senha9
 
+      - name: Imagem de produção reconhece fusos IANA
+        run: scripts/teste-imagem-fusos.sh
+
       - name: Log do servidor (se falhar)
         if: failure()
         run: tail -200 pb.log

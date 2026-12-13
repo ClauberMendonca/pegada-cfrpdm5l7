@@ -39,7 +39,11 @@ function pegadaRota(e) {
     espera: 'Espera',
   }
   var TRAIL_KINDS = ['estudo', 'reflexao', 'ideia']
-  var SCOPES = ['ler', 'capturar', 'avancos', 'propor', 'desfazer']
+  // Escopos de um agente. 'propor' deixa as escolhas do método pendentes;
+  // 'escolher' as executa em nome da pessoa. 'excluir' e 'compartilhar' abrem
+  // o que antes era só do dono, sempre com confirmação. 'confirmar' deixa o
+  // agente confirmar na conversa, depois do sim da pessoa.
+  var SCOPES = ['ler', 'capturar', 'avancos', 'propor', 'escolher', 'excluir', 'compartilhar', 'confirmar', 'desfazer']
   var DEFAULT_AGENT_SCOPES = ['ler', 'capturar', 'avancos', 'propor']
   var DEFAULT_HOURLY_LIMIT = 300
 
@@ -1510,7 +1514,7 @@ function pegadaRota(e) {
         var paraOutro = str(input.responsavel_id) && str(input.responsavel_id) !== ctx.userId ? str(input.responsavel_id) : ''
         if (paraOutro) {
           if (ctx.actor && ctx.actor.type === 'agente')
-            throw new ForbiddenError('Só a própria pessoa passa um avanço para alguém.')
+            throw new ForbiddenError('Crie o avanço e depois use passar_avanco, que pede a confirmação da pessoa.')
           var doAvanco = links.project_id ? safeFind(ctx.app, 'projects', links.project_id) : null
           if (!doAvanco || !participa(doAvanco, paraOutro))
             throw rule('PESSOA_DE_FORA', 'Essa pessoa não participa deste resultado.')
@@ -2506,7 +2510,7 @@ function pegadaRota(e) {
   }
 
   OPS.ver_o_que_sai = {
-    scope: 'dono',
+    scope: 'excluir',
     title: 'Ver o que sai junto ao excluir',
     description:
       'Conta o que está embaixo de um elemento e seria apagado junto com ele: resultados, estratégias, avanços, notas, tempo registrado e anexos. Não muda nada.',
@@ -2560,15 +2564,23 @@ function pegadaRota(e) {
   }
 
   OPS.excluir = {
-    scope: 'dono',
+    scope: 'excluir',
+    confirm: true,
     write: true,
     title: 'Excluir (vai para a Lixeira)',
     description:
-      'Tira do Pegada uma vontade, responsabilidade, resultado, estratégia ou avanço, junto com tudo o que está embaixo, e guarda na Lixeira. De lá o dono restaura ou exclui de vez. Só o dono faz, nunca um agente.',
+      'Tira do Pegada uma vontade, responsabilidade, resultado, estratégia ou avanço, junto com tudo o que está embaixo, e guarda na Lixeira. De lá dá para restaurar. Feita por agente, fica pendente até a pessoa confirmar.',
     schema: S_EXCLUIR,
+    previa: function (ctx, input) {
+      var t = abaixoDe(ctx.app, ctx.userId, str(input.elemento), str(input.id))
+      var junto = t.abaixo.resultados + t.abaixo.estrategias + t.abaixo.avancos
+      return (
+        'Excluir ' + t.nome.toLowerCase() + ' "' + t.raiz.getString('title') + '"' +
+        (junto ? ', com ' + junto + (junto === 1 ? ' item' : ' itens') + ' abaixo' : '') +
+        '. Vai para a Lixeira e pode ser restaurado.'
+      )
+    },
     run: function (ctx, input) {
-      if (ctx.actor && ctx.actor.type === 'agente')
-        throw new ForbiddenError('Só o dono exclui. Um agente pode arquivar ou propor.')
       var elemento = str(input.elemento)
       var t = abaixoDe(ctx.app, ctx.userId, elemento, str(input.id))
       var k
@@ -2617,7 +2629,7 @@ function pegadaRota(e) {
   }
 
   OPS.ver_lixeira = {
-    scope: 'dono',
+    scope: 'excluir',
     title: 'Ver a Lixeira',
     description: 'Lista o que foi excluído e ainda pode ser restaurado, do mais recente para o mais antigo.',
     schema: { type: 'object', properties: {} },
@@ -2628,14 +2640,13 @@ function pegadaRota(e) {
   }
 
   OPS.restaurar = {
-    scope: 'dono',
+    scope: 'excluir',
     write: true,
     title: 'Restaurar da Lixeira',
     description:
-      'Devolve ao Pegada um item excluído, com tudo o que foi junto. Se o lugar de onde ele veio não existe mais, ele volta solto. Só o dono faz.',
+      'Devolve ao Pegada um item excluído, com tudo o que foi junto. Se o lugar de onde ele veio não existe mais, ele volta solto.',
     schema: { type: 'object', required: ['lixeira_id'], properties: { lixeira_id: S_ID } },
     run: function (ctx, input) {
-      if (ctx.actor && ctx.actor.type === 'agente') throw new ForbiddenError('Só o dono restaura.')
       var lixo = lixoDoDono(ctx.app, ctx.userId, str(input.lixeira_id))
       var linhas = jsonField(lixo, 'payload', [])
       var dentro = {}
@@ -2714,7 +2725,8 @@ function pegadaRota(e) {
   //
   // Só o Resultado e o que está abaixo dele (estratégias e avanços) se
   // compartilha. Propósito, Vontades e Responsabilidades são de cada pessoa.
-  // Estas operações são da própria pessoa: agentes não convidam nem delegam.
+  // Um agente só chega aqui com o escopo 'compartilhar', e o que expõe dados a
+  // outra pessoa ou mexe no que é dela (confirm: true) espera confirmação.
 
   var S_ORIGEM = {
     responsabilidade_id: { type: 'string', description: 'a SUA responsabilidade em que este resultado se encaixa' },
@@ -2749,7 +2761,8 @@ function pegadaRota(e) {
   }
 
   OPS.compartilhar_resultado = {
-    scope: 'dono',
+    scope: 'compartilhar',
+    confirm: true,
     write: true,
     title: 'Compartilhar um resultado',
     description:
@@ -2758,6 +2771,14 @@ function pegadaRota(e) {
       type: 'object',
       required: ['resultado_id'],
       properties: { resultado_id: S_ID, email: { type: 'string' }, pessoa_id: S_ID },
+    },
+    previa: function (ctx, input) {
+      var r = findOwned(ctx.app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
+      var quem = str(input.email).toLowerCase() || nomeDe(ctx.app, str(input.pessoa_id))
+      return (
+        'Compartilhar o resultado "' + r.getString('title') + '" com ' + quem +
+        '. A pessoa passa a ver o resultado, as estratégias e os avanços dele.'
+      )
     },
     run: function (ctx, input) {
       var r = findOwned(ctx.app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
@@ -2842,7 +2863,7 @@ function pegadaRota(e) {
   }
 
   OPS.pessoas_conhecidas = {
-    scope: 'dono',
+    scope: 'compartilhar',
     title: 'Pessoas com quem já trabalho',
     description: 'Lista as pessoas com quem você já divide algum resultado, para convidar de novo sem digitar o e-mail.',
     schema: { type: 'object', properties: {} },
@@ -2860,7 +2881,7 @@ function pegadaRota(e) {
   }
 
   OPS.listar_convites = {
-    scope: 'dono',
+    scope: 'compartilhar',
     title: 'Convites para resultados',
     description: 'Lista os convites que você recebeu para participar de resultados de outras pessoas e ainda não respondeu.',
     schema: { type: 'object', properties: {} },
@@ -2875,7 +2896,7 @@ function pegadaRota(e) {
   }
 
   OPS.responder_convite = {
-    scope: 'dono',
+    scope: 'compartilhar',
     write: true,
     title: 'Responder a um convite',
     description:
@@ -2921,7 +2942,7 @@ function pegadaRota(e) {
   }
 
   OPS.ligar_resultado_compartilhado = {
-    scope: 'dono',
+    scope: 'compartilhar',
     write: true,
     title: 'Dizer o meu porquê em um resultado de outra pessoa',
     description:
@@ -2942,7 +2963,7 @@ function pegadaRota(e) {
   }
 
   OPS.ver_participantes = {
-    scope: 'dono',
+    scope: 'compartilhar',
     title: 'Quem participa de um resultado',
     description: 'Mostra quem criou o resultado, quem participa, quem ainda não respondeu ao convite e quantos avanços cada pessoa tem.',
     schema: { type: 'object', required: ['resultado_id'], properties: { resultado_id: S_ID } },
@@ -2991,12 +3012,20 @@ function pegadaRota(e) {
   }
 
   OPS.remover_participante = {
-    scope: 'dono',
+    scope: 'compartilhar',
+    confirm: true,
     write: true,
     title: 'Tirar uma pessoa de um resultado',
     description:
       'Tira uma pessoa do resultado ou cancela um convite ainda sem resposta. Ela deixa de ver o resultado na hora, e os avanços que estavam com ela voltam para quem criou o resultado.',
     schema: { type: 'object', required: ['resultado_id', 'pessoa_id'], properties: { resultado_id: S_ID, pessoa_id: S_ID } },
+    previa: function (ctx, input) {
+      var r = findOwned(ctx.app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
+      return (
+        'Tirar ' + nomeDe(ctx.app, str(input.pessoa_id)) + ' do resultado "' + r.getString('title') +
+        '". Ela deixa de ver o resultado na hora.'
+      )
+    },
     run: function (ctx, input) {
       var r = findOwned(ctx.app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
       var alvo = str(input.pessoa_id)
@@ -3023,12 +3052,20 @@ function pegadaRota(e) {
   }
 
   OPS.sair_do_resultado = {
-    scope: 'dono',
+    scope: 'compartilhar',
+    confirm: true,
     write: true,
     title: 'Sair de um resultado compartilhado',
     description:
       'Você deixa de participar de um resultado de outra pessoa. Os avanços que estavam com você voltam para quem criou o resultado.',
     schema: { type: 'object', required: ['resultado_id'], properties: { resultado_id: S_ID } },
+    previa: function (ctx, input) {
+      var r = findResultado(ctx.app, str(input.resultado_id), ctx.userId)
+      return (
+        'Sair do resultado "' + r.getString('title') +
+        '". Os avanços que estão com você voltam para quem criou o resultado.'
+      )
+    },
     run: function (ctx, input) {
       var r = findResultado(ctx.app, str(input.resultado_id), ctx.userId)
       if (r.getString('user_id') === ctx.userId)
@@ -3065,12 +3102,20 @@ function pegadaRota(e) {
   }
 
   OPS.passar_avanco = {
-    scope: 'dono',
+    scope: 'compartilhar',
+    confirm: true,
     write: true,
     title: 'Passar um avanço para outra pessoa',
     description:
       'Em um resultado compartilhado, passa um avanço para outra pessoa que participa. Ele entra direto na lista dela, que pode devolver. Quem está com o avanço, quem passou e quem criou o resultado podem passar (ou pegar de volta, passando para si).',
     schema: { type: 'object', required: ['avanco_id', 'pessoa_id'], properties: { avanco_id: S_ID, pessoa_id: S_ID } },
+    previa: function (ctx, input) {
+      var av = avancoDoResultado(ctx, str(input.avanco_id))
+      return (
+        'Passar o avanço "' + av.a.getString('title') + '" para ' + nomeDe(ctx.app, str(input.pessoa_id)) +
+        ', no resultado "' + av.r.getString('title') + '".'
+      )
+    },
     run: function (ctx, input) {
       var x = avancoDoResultado(ctx, str(input.avanco_id))
       var a = x.a
@@ -3121,7 +3166,7 @@ function pegadaRota(e) {
   }
 
   OPS.devolver_avanco = {
-    scope: 'dono',
+    scope: 'compartilhar',
     write: true,
     title: 'Devolver um avanço que me passaram',
     description: 'Devolve um avanço para quem passou, com um motivo opcional. Sem culpa: devolver é melhor que deixar parado.',
@@ -3198,7 +3243,7 @@ function pegadaRota(e) {
   // ======================= AVISOS =======================
 
   OPS.listar_avisos = {
-    scope: 'dono',
+    scope: 'ler',
     title: 'Ver os avisos',
     description: 'Avisos discretos: convites, avanços que passaram para você, devolvidos ou concluídos, e resultados encerrados.',
     schema: { type: 'object', properties: { limite: { type: 'integer', minimum: 1, maximum: 100 } } },
@@ -3239,7 +3284,7 @@ function pegadaRota(e) {
   }
 
   OPS.marcar_avisos_lidos = {
-    scope: 'dono',
+    scope: 'compartilhar',
     write: true,
     title: 'Marcar avisos como lidos',
     description: 'Marca como lidos todos os avisos, ou só os informados em "ids".',
@@ -3388,10 +3433,15 @@ function pegadaRota(e) {
     app.save(agent)
   }
 
+  // 'escolher' contém 'propor': quem executa as escolhas também as alcança.
+  function scopesAllow(scopes, scope) {
+    return scopes.indexOf(scope) >= 0 || (scope === 'propor' && scopes.indexOf('escolher') >= 0)
+  }
+
   function opsFor(actor) {
     var allowed = actor.type === 'agente' ? agentScopes(actor.agent) : SCOPES
     var out = []
-    for (var name in OPS) if (allowed.indexOf(OPS[name].scope) >= 0) out.push(name)
+    for (var name in OPS) if (scopesAllow(allowed, OPS[name].scope)) out.push(name)
     return out
   }
 
@@ -3418,9 +3468,11 @@ function pegadaRota(e) {
         'Operação desconhecida: ' + name + '. Consulte o catálogo em /backend/v1/pegada/operacoes.',
       )
     if (actor.type === 'agente') {
-      if (agentScopes(actor.agent).indexOf(op.scope) < 0) {
+      if (!scopesAllow(agentScopes(actor.agent), op.scope)) {
         throw new ForbiddenError(
-          'Este agente não tem o escopo "' + op.scope + '" exigido por ' + name + '.',
+          op.scope === 'dono'
+            ? name + ' só a própria pessoa faz, no app.'
+            : 'Este agente não tem o escopo "' + op.scope + '" exigido por ' + name + '.',
         )
       }
       if (!opts.metered) meterAgent(app, actor.agent)
@@ -3434,27 +3486,43 @@ function pegadaRota(e) {
       }
     }
 
-    // Agente fazendo escolha do método → proposta pendente.
-    if (actor.type === 'agente' && isChoiceOp(op, input)) {
-      var proposal = null
-      app.runInTransaction(function (tx) {
-        var col = tx.findCollectionByNameOrId('proposals')
-        var p = new Record(col)
-        p.set('user_id', actor.userId)
-        p.set('agent_id', actor.agent.id)
-        p.set('op', name)
-        p.set('input', input)
-        p.set('summary', (op.title || name) + ': ' + summarizeInput(input))
-        p.set('reason', str(input.motivo || input._motivo))
-        p.set('status', 'pendente')
-        tx.save(p)
-        proposal = proposalView(p)
-      })
-      return {
-        ok: true,
-        operacao: name,
-        proposta: proposal,
-        mensagem: 'Esta é uma escolha do método e ficou pendente até o dono confirmar no painel.',
+    // Agente fica pendente em dois casos: o que exclui ou envolve outra pessoa
+    // (op.confirm), sempre; e as escolhas do método, quando ele só propõe.
+    if (actor.type === 'agente' && !opts.confirmed) {
+      var scopesNow = agentScopes(actor.agent)
+      var needsConfirm = op.confirm === true
+      var isProposal = isChoiceOp(op, input) && scopesNow.indexOf('escolher') < 0
+      if (needsConfirm || isProposal) {
+        var canConfirm = scopesNow.indexOf('confirmar') >= 0
+        var summary =
+          typeof op.previa === 'function'
+            ? op.previa({ app: app, userId: actor.userId, actor: actor }, input)
+            : (op.title || name) + ': ' + summarizeInput(input)
+        var proposal = null
+        app.runInTransaction(function (tx) {
+          var col = tx.findCollectionByNameOrId('proposals')
+          var p = new Record(col)
+          p.set('user_id', actor.userId)
+          p.set('agent_id', actor.agent.id)
+          p.set('op', name)
+          p.set('input', input)
+          p.set('summary', String(summary).slice(0, 1000))
+          p.set('reason', str(input.motivo || input._motivo))
+          p.set('status', 'pendente')
+          tx.save(p)
+          proposal = proposalView(p)
+        })
+        return {
+          ok: true,
+          operacao: name,
+          pendente: true,
+          proposta: proposal,
+          mensagem: canConfirm
+            ? 'Nada foi feito ainda. Diga à pessoa exatamente o que vai acontecer ("' +
+              proposal.resumo +
+              '") e pergunte se ela confirma. Só depois de um sim explícito dela nesta conversa, chame decidir_proposta com esta proposta_id e decisao "confirmar". Se ela disser não, use decisao "recusar".'
+            : 'Nada foi feito ainda. Ficou na Caixa do app, esperando a pessoa confirmar por lá. Avise-a.',
+        }
       }
     }
 
@@ -3468,7 +3536,8 @@ function pegadaRota(e) {
       }
       var ev = new Record(tx.findCollectionByNameOrId('audit_events'))
       ev.set('user_id', actor.userId)
-      ev.set('actor_type', opts.proposal ? 'pessoa' : actor.type)
+      // Confirmada no app, é da pessoa; confirmada na conversa, fica no nome do agente.
+      ev.set('actor_type', opts.proposal && actor.type !== 'agente' ? 'pessoa' : actor.type)
       if (actor.agent) ev.set('agent_id', actor.agent.id)
       if (opts.proposal) {
         ev.set('agent_id', opts.proposal.getString('agent_id'))
@@ -3646,7 +3715,14 @@ function pegadaRota(e) {
   // ---------------------------------------------------------------- propostas
 
   function decideProposal(app, actor, proposalId, confirm) {
-    if (actor.type === 'agente') throw new ForbiddenError('Só o dono decide propostas.')
+    var byAgent = actor.type === 'agente'
+    if (byAgent) {
+      if (agentScopes(actor.agent).indexOf('confirmar') < 0)
+        throw new ForbiddenError(
+          'Este agente não confirma na conversa: a pessoa decide na Caixa do app.',
+        )
+      meterAgent(app, actor.agent)
+    }
     var p
     try {
       p = app.findRecordById('proposals', proposalId)
@@ -3654,6 +3730,8 @@ function pegadaRota(e) {
       throw new NotFoundError('Proposta não encontrada.')
     }
     if (p.getString('user_id') !== actor.userId) throw new NotFoundError('Proposta não encontrada.')
+    if (byAgent && p.getString('agent_id') !== actor.agent.id)
+      throw new ForbiddenError('Um agente só decide o que ele mesmo pediu.')
     if (p.getString('status') !== 'pendente') throw conflict('Esta proposta já foi decidida.')
     if (!confirm) {
       p.set('status', 'recusada')
@@ -3665,10 +3743,10 @@ function pegadaRota(e) {
     try {
       var res = execute(
         app,
-        { type: 'pessoa', userId: actor.userId, agent: null },
+        byAgent ? actor : { type: 'pessoa', userId: actor.userId, agent: null },
         p.getString('op'),
         input,
-        { proposal: p },
+        { proposal: p, confirmed: true, metered: true },
       )
       p.set('status', 'confirmada')
       p.set('decided_at', new DateTime())
@@ -3724,6 +3802,22 @@ function pegadaRota(e) {
     }
   }
 
+  function updateAgent(app, actor, agentId, input) {
+    if (actor.type !== 'pessoa') throw new ForbiddenError('Só o dono, no app, muda o que um agente pode.')
+    var a = findOwned(app, 'agents', agentId, actor.userId, 'Agente')
+    if (a.getString('status') !== 'ativo') throw conflict('Este agente foi revogado.')
+    var scopes = Array.isArray(input.escopos)
+      ? input.escopos.filter(function (s) {
+          return SCOPES.indexOf(s) >= 0
+        })
+      : []
+    if (scopes.length === 0)
+      throw rule('ESCOPOS', 'Escolha ao menos um escopo: ' + SCOPES.join(', ') + '.')
+    a.set('scopes', scopes)
+    app.save(a)
+    return { ok: true, agente: { id: a.id, nome: a.getString('name'), escopos: scopes } }
+  }
+
   function revokeAgent(app, actor, agentId) {
     if (actor.type !== 'pessoa') throw new ForbiddenError('Só o dono revoga agentes.')
     var a = findOwned(app, 'agents', agentId, actor.userId, 'Agente')
@@ -3752,13 +3846,49 @@ function pegadaRota(e) {
 
   var MCP_INSTRUCTIONS =
     'Pegada é um método de execução que liga cada passo do dia ao resultado escolhido e ao propósito da pessoa ' +
-    '("Faço isto, para alcançar aquilo, porque é o que me move"). Elementos: Propósito, Responsabilidades, ' +
-    'Resultados (estado + prazo, até 7 ativos), Estratégias (apostas testáveis) e Avanços (acao, compromisso, ' +
-    'estudo, reflexao, ideia, espera). Tudo que surge vai primeiro para a Captura. Regras: escolhas de Propósito, ' +
-    'Responsabilidades, Resultados e Estratégias são do dono, então suas chamadas viram propostas pendentes; ' +
-    'Estudo, Reflexão e Ideia só se concluem com rastro; existe um único avanço principal por dia. ' +
-    'Comece por ver_fio_de_hoje ou ver_mapa. Explique sempre o porquê (o fio) ao propor algo. Tudo que você faz ' +
-    'fica no histórico do dono e pode ser desfeito.'
+    '("Faço isto, para alcançar aquilo, porque é o que me move"). Você opera o Pegada em nome da pessoa, na conversa; ' +
+    'o app é o painel onde ela vê e ajusta. Chame ver_guia antes de começar: ele traz o método, como conduzir a ' +
+    'conversa e o que você pode fazer aqui. Tudo que você faz fica no histórico e pode ser desfeito.'
+
+  var GUIA_METODO = [
+    'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo; até 7 ativos) → Estratégias (apostas de caminho, testáveis) → Avanços (acao, compromisso, estudo, reflexao, ideia, espera). Para cima é "para quê", para baixo é "como".',
+    'O FIO: nenhum avanço fica sem o porquê. Ao registrar algo, diga o fio em uma linha ("Faço X, para alcançar Y"). Se não souber a qual resultado liga, faça UMA pergunta curta ("isso é para alcançar o quê?"). Se a pessoa não souber ou não quiser decidir agora, use capturar: vai para a Caixa e ela decide depois. Avanço solto é legítimo; não insista.',
+    'ESCOLHAS: Propósito, Vontades, Responsabilidades, Resultados e Estratégias são escolhas da pessoa. Só registre o que ela disse querer; se a ideia foi sua, apresente como sugestão com o motivo em uma linha e espere o sim.',
+    'RASTRO: estudo, reflexão e ideia só se concluem com uma nota do que ficou. Pergunte "o que ficou disso?" antes de concluir.',
+    'HOJE: existe um único avanço principal por dia e poucos escolhidos para hoje. De manhã, leia ver_fio_de_hoje e ajude a escolher. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
+    'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
+    'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
+    'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
+    'JEITO DE FALAR: mensagens curtas, uma pergunta por vez, as palavras do método (Avanço, Resultado, Hoje, Caixa, Mapa, Esperando, Depois). Erros de regra voltam com a explicação: corrija e tente de novo, ou explique à pessoa.',
+  ]
+
+  OPS.ver_guia = {
+    scope: 'ler',
+    title: 'Ver o guia do método',
+    description:
+      'Chame primeiro. Devolve o método Pegada em poucas linhas, como conduzir a conversa com a pessoa e o que este agente pode fazer aqui.',
+    schema: { type: 'object', properties: {} },
+    run: function (ctx) {
+      var scopes = ctx.actor && ctx.actor.type === 'agente' ? agentScopes(ctx.actor.agent) : SCOPES
+      var has = function (x) {
+        return scopes.indexOf(x) >= 0
+      }
+      return {
+        metodo: GUIA_METODO,
+        voce_pode: {
+          ler: has('ler'),
+          capturar: has('capturar'),
+          avancos: has('avancos'),
+          escolhas: has('escolher') ? 'executa em nome da pessoa' : has('propor') ? 'só propõe; a pessoa confirma' : 'não',
+          excluir: has('excluir') ? 'com confirmação; vai para a Lixeira' : 'não',
+          compartilhar: has('compartilhar') ? 'com confirmação' : 'não',
+          confirmar_na_conversa: has('confirmar'),
+          desfazer: has('desfazer') ? 'o que você mesmo fez' : 'não',
+        },
+        proposito: purposeOf(ctx.app, ctx.userId) || null,
+      }
+    },
+  }
 
   function mcpTools(actor) {
     var tools = opsFor(actor).map(function (n) {
@@ -3772,7 +3902,7 @@ function pegadaRota(e) {
         annotations: {
           title: op.title,
           readOnlyHint: !op.write,
-          destructiveHint: false,
+          destructiveHint: op.confirm === true,
           idempotentHint: !op.write,
           openWorldHint: false,
         },
@@ -3802,6 +3932,23 @@ function pegadaRota(e) {
       },
       annotations: { readOnlyHint: false, destructiveHint: false },
     })
+    if (scopes.indexOf('confirmar') >= 0) {
+      tools.push({
+        name: 'decidir_proposta',
+        title: 'Confirmar ou recusar o que ficou pendente',
+        description:
+          'Executa (decisao "confirmar") ou cancela (decisao "recusar") algo que ESTE agente pediu e ficou pendente. Só chame depois que a pessoa leu o resumo e respondeu nesta conversa. Nunca confirme por conta própria.',
+        inputSchema: {
+          type: 'object',
+          required: ['proposta_id', 'decisao'],
+          properties: {
+            proposta_id: { type: 'string' },
+            decisao: { type: 'string', enum: ['confirmar', 'recusar'] },
+          },
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true },
+      })
+    }
     if (scopes.indexOf('desfazer') >= 0) {
       tools.push({
         name: 'desfazer',
@@ -3832,7 +3979,7 @@ function pegadaRota(e) {
     if (id === null && method.indexOf('notifications/') === 0) return null
     if (method === 'initialize') {
       var requested = msg.params && msg.params.protocolVersion
-      var supported = ['2025-06-18', '2025-03-26', '2024-11-05']
+      var supported = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
       return reply({
         protocolVersion: supported.indexOf(requested) >= 0 ? requested : supported[0],
         capabilities: { tools: { listChanged: false } },
@@ -3851,6 +3998,11 @@ function pegadaRota(e) {
         if (name === 'executar_em_lote')
           res = executeBatch(app, actor, args.operacoes, args.atomico === true)
         else if (name === 'desfazer') res = undo(app, actor, str(args.evento_id))
+        else if (name === 'decidir_proposta') {
+          if (args.decisao !== 'confirmar' && args.decisao !== 'recusar')
+            throw rule('DECISAO', 'decisao deve ser "confirmar" ou "recusar".')
+          res = decideProposal(app, actor, str(args.proposta_id), args.decisao === 'confirmar')
+        }
         else res = execute(app, actor, name, args)
         return reply({
           content: [{ type: 'text', text: JSON.stringify(res) }],
@@ -3878,6 +4030,7 @@ function pegadaRota(e) {
     decideProposal: decideProposal,
     createAgent: createAgent,
     revokeAgent: revokeAgent,
+    updateAgent: updateAgent,
     catalog: catalog,
     mcpHandle: mcpHandle,
     meterAgent: meterAgent,
@@ -4106,6 +4259,8 @@ function pegadaRota(e) {
     require(__hooks + '/lib/contas.js').registrar(e.app, e, ator.userId, 'agente_criado', criado.agente.nome)
     return e.json(200, criado)
   }
+  if (p[0] === 'agentes' && p.length === 3 && p[2] === 'escopos')
+    return e.json(200, core.updateAgent(e.app, ator, p[1], corpo()))
   if (p[0] === 'agentes' && p.length === 3 && p[2] === 'revogar') {
     var revogado = core.revokeAgent(e.app, ator, p[1])
     require(__hooks + '/lib/contas.js').registrar(e.app, e, ator.userId, 'agente_revogado', '')
@@ -4123,6 +4278,7 @@ routerAdd('POST', '/backend/v1/pegada/propostas/{id}/confirmar', pegadaRota)
 routerAdd('POST', '/backend/v1/pegada/propostas/{id}/recusar', pegadaRota)
 routerAdd('POST', '/backend/v1/pegada/agentes', pegadaRota)
 routerAdd('POST', '/backend/v1/pegada/agentes/{id}/revogar', pegadaRota)
+routerAdd('POST', '/backend/v1/pegada/agentes/{id}/escopos', pegadaRota)
 routerAdd('POST', '/backend/v1/pegada/mcp', pegadaRota)
 routerAdd('POST', '/backend/v1/pegada/mcp/{token}', pegadaRota)
 routerAdd('GET', '/backend/v1/pegada/mcp', pegadaRota)

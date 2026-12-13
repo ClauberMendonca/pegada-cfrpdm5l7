@@ -14,6 +14,7 @@ const LUGARES: { prefixo: string; lugar: Lugar }[] = [
   { prefixo: '/mapa', lugar: { destino: 'mapa', titulo: 'Mapa' } },
   { prefixo: '/caixa', lugar: { destino: 'caixa', titulo: 'Caixa' } },
   { prefixo: '/revisao', lugar: { destino: 'revisao', titulo: 'Revisão' } },
+  { prefixo: '/agentes', lugar: { destino: 'conta', titulo: 'Agentes de IA' } },
   { prefixo: '/historico', lugar: { destino: 'conta', titulo: 'Histórico' } },
   { prefixo: '/lixeira', lugar: { destino: 'conta', titulo: 'Lixeira' } },
   { prefixo: '/pessoas', lugar: { destino: 'conta', titulo: 'Pessoas' } },

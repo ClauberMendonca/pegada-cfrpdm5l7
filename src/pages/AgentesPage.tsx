@@ -9,7 +9,7 @@ import pb from '@/lib/pocketbase/client'
 import { useTituloDaAba } from '@/components/Ficha'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { criarAgente, mcpUrl, mudarEscoposDoAgente, revogarAgente } from '@/lib/pegada/api'
+import { criarAgente, mcpUrl, mudarEscoposDoAgente, op, revogarAgente } from '@/lib/pegada/api'
 
 interface AgentRow {
   id: string
@@ -109,6 +109,111 @@ function EnsinarOAgente() {
       </p>
       <Bloco>{AULA}</Bloco>
       <Copiar texto={AULA} rotulo="Copiar a mensagem" />
+    </section>
+  )
+}
+
+interface Insight {
+  id: string
+  tipo: string
+  area: string
+  texto: string
+  fala_da_pessoa: string | null
+  contexto: string | null
+  agente: string | null
+  quando: string
+}
+
+const TIPO_DO_INSIGHT: Record<string, string> = {
+  travou: 'Travou',
+  metodo_confuso: 'Método pouco claro',
+  app_nao_faz: 'O app não faz',
+  erro: 'Erro ou resposta confusa',
+  sugestao: 'Sugestão',
+  funcionou: 'Funcionou bem',
+}
+
+const AREA_DO_INSIGHT: Record<string, string> = { app: 'App', metodo: 'Método', agente: 'Agente' }
+
+/** O que os agentes anotaram na conversa para melhorar o app e o método. */
+function Insights() {
+  const [lista, setLista] = useState<Insight[] | null>(null)
+  const [todos, setTodos] = useState(false)
+
+  const carregar = useCallback(async () => {
+    const r = await op<{ insights: Insight[] }>('listar_insights', { limite: 100 })
+    setLista(r.resultado?.insights || [])
+  }, [])
+
+  useEffect(() => {
+    carregar().catch(() => setLista([]))
+  }, [carregar])
+
+  const descartar = async (id: string) => {
+    try {
+      await op('descartar_insight', { insight_id: id })
+      setLista((l) => (l || []).filter((x) => x.id !== id))
+      toast('Insight descartado', {
+        action: {
+          label: 'Desfazer',
+          onClick: () => {
+            op('descartar_insight', { insight_id: id, restaurar: true })
+              .then(carregar)
+              .catch((e: Error) => toast.error(e.message))
+          },
+        },
+      })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  if (!lista) return null
+  const visiveis = todos ? lista : lista.slice(0, 5)
+
+  return (
+    <section
+      aria-label="Insights de melhoria"
+      data-insights
+      className="space-y-3 rounded-[20px] border border-border bg-card p-5"
+    >
+      <h2 className="text-[17px] font-semibold text-foreground">O que o agente anotou para melhorar o Pegada</h2>
+      <p className="text-sm text-muted-foreground">
+        Enquanto conversa com você, o agente anota onde algo travou, o que não ficou claro e o que o app ainda não
+        faz. Essas notas servem para melhorar o app e o método. Descarte o que não quiser guardar.
+      </p>
+      {lista.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nada anotado ainda.</p>
+      ) : (
+        <ul className="space-y-2">
+          {visiveis.map((i) => (
+            <li
+              key={i.id}
+              data-insight
+              className="flex items-start justify-between gap-3 rounded-2xl border border-border bg-background p-3"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-[13px] text-muted-foreground">
+                  {TIPO_DO_INSIGHT[i.tipo] || i.tipo} · {AREA_DO_INSIGHT[i.area] || i.area}
+                  {i.contexto ? ` · ${i.contexto}` : ''} · {quando(i.quando)}
+                </p>
+                <p className="break-words text-sm text-foreground">{i.texto}</p>
+                {i.fala_da_pessoa && (
+                  <p className="break-words text-sm italic text-muted-foreground">"{i.fala_da_pessoa}"</p>
+                )}
+              </div>
+              <Button variant="ghost" className="min-h-11 shrink-0" onClick={() => descartar(i.id)}>
+                Descartar
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {lista.length > 5 && (
+        <Button variant="ghost" className="min-h-11" onClick={() => setTodos((v) => !v)}>
+          {todos ? 'Ver menos' : `Ver todos (${lista.length})`}
+        </Button>
+      )}
     </section>
   )
 }
@@ -311,6 +416,8 @@ export default function AgentesPage() {
       )}
 
       {ativos.length > 0 && <EnsinarOAgente />}
+
+      {ativos.length > 0 && <Insights />}
 
       <section aria-label="Ligar um agente" className="space-y-4 rounded-[20px] border border-border bg-card p-5">
         <h2 className="text-[17px] font-semibold text-foreground">

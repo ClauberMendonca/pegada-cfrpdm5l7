@@ -67,6 +67,12 @@ A ferramenta `ver_guia` entrega ao agente o método em poucas linhas e como cond
 - `ver_guia` diz onde a pessoa está no começo do método (`comeco`), para o agente saber o próximo degrau.
 - Em **Hoje**, uma linha mostra a última coisa que o agente fez no dia, com Desfazer e o caminho para o Histórico.
 
+## O agente ajuda a melhorar o Pegada
+
+- `registrar_insight` (escopo `capturar`): sem interromper a conversa, o agente anota onde a pessoa travou, que conceito ou pergunta do método não ficou claro, o que ela pediu e o Pegada não faz, que ferramenta deu erro ou resposta confusa, e o que funcionou bem. Cada nota tem tipo, área (app, método ou agente), o que aconteceu, e opcionalmente a fala da pessoa e o contexto. O guia (`ver_guia`) diz quando usar, então todo agente já ligado passa a anotar.
+- As notas são da pessoa (coleção `insights`). Ela vê tudo em **Agentes de IA** e descarta o que quiser (`descartar_insight`, só no app). Não são dado do método: não entram no Histórico. Há um teto de 40 por dia e o mesmo texto não é anotado duas vezes.
+- `listar_insights` (escopo `ler`) devolve as notas por período, com a contagem por tipo e área. Uma rotina semanal lê as notas do dono e o Histórico do agente e propõe melhorias para o app e o método; o dono decide o que vira trabalho.
+
 ## Próximos passos
 
 - Mensagem que parte do Pegada (o Hoje de manhã) para agentes que não agendam sozinhos.

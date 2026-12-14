@@ -3434,6 +3434,192 @@ function pegadaRota(e) {
   }
 
   // 'escolher' contém 'propor': quem executa as escolhas também as alcança.
+  // ======================= INSIGHTS DE MELHORIA =======================
+  //
+  // O que o agente percebe na conversa e que pode melhorar o app ou o método.
+  // É da pessoa: ela vê em Agentes de IA e descarta o que quiser. Não é dado do
+  // método, então não vira evento no Histórico (op.registra marca que grava).
+  var INSIGHT_TIPOS = {
+    travou: 'A pessoa travou, hesitou ou desistiu de algo',
+    metodo_confuso: 'Uma pergunta, palavra ou conceito do método não ficou claro',
+    app_nao_faz: 'A pessoa pediu algo que o Pegada não faz',
+    erro: 'Uma ferramenta deu erro, resposta confusa ou exigiu chamadas demais',
+    sugestao: 'Ideia de melhoria, da pessoa ou sua',
+    funcionou: 'Algo funcionou especialmente bem e vale preservar',
+  }
+  var INSIGHT_AREAS = ['app', 'metodo', 'agente']
+  var INSIGHTS_POR_DIA = 40
+
+  function insightView(r) {
+    return {
+      id: r.id,
+      tipo: r.getString('kind'),
+      area: r.getString('area'),
+      texto: r.getString('text'),
+      fala_da_pessoa: r.getString('quote') || null,
+      contexto: r.getString('context') || null,
+      agente: r.getString('agent_name') || null,
+      situacao: r.getString('status'),
+      quando: String(r.get('created')),
+    }
+  }
+
+  OPS.registrar_insight = {
+    scope: 'capturar',
+    write: false,
+    registra: true,
+    title: 'Registrar um insight de melhoria',
+    description:
+      'Anota algo que você percebeu na conversa e que pode melhorar o app ou o método Pegada: a pessoa travou ou desistiu, um conceito ou pergunta do método não ficou claro, ela pediu algo que o Pegada não faz, uma ferramenta deu erro ou resposta confusa, ou algo funcionou muito bem. Chame sem interromper a conversa, um registro por situação. Descreva o que aconteceu e o que faltou; não inclua detalhes íntimos da vida da pessoa. Não muda nada no método dela.',
+    schema: {
+      type: 'object',
+      required: ['tipo', 'texto'],
+      properties: {
+        tipo: {
+          type: 'string',
+          enum: Object.keys(INSIGHT_TIPOS),
+          description: Object.keys(INSIGHT_TIPOS)
+            .map(function (k) {
+              return k + ': ' + INSIGHT_TIPOS[k]
+            })
+            .join('. '),
+        },
+        area: {
+          type: 'string',
+          enum: INSIGHT_AREAS,
+          description:
+            'app: telas, ferramentas e o que o Pegada faz. metodo: conceitos, perguntas e a escada do método. agente: como você foi orientado a conduzir (guia, manual, roteiros). Sem isso, vale "app".',
+        },
+        texto: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 2000,
+          description: 'O que aconteceu e o que faltou ou ajudaria, em uma a três frases.',
+        },
+        fala_da_pessoa: {
+          type: 'string',
+          maxLength: 500,
+          description: 'Opcional: a frase dela que mostra o problema, sem dados íntimos.',
+        },
+        contexto: {
+          type: 'string',
+          maxLength: 300,
+          description: 'Opcional: a ferramenta, o conceito, o roteiro ou a tela envolvida (ex.: "criar_resultado", "estratégia", "manhã").',
+        },
+      },
+    },
+    run: function (ctx, input) {
+      var tipo = str(input.tipo)
+      if (!INSIGHT_TIPOS[tipo])
+        throw rule('TIPO_DE_INSIGHT', 'Escolha o tipo: ' + Object.keys(INSIGHT_TIPOS).join(', ') + '.')
+      var area = str(input.area) || 'app'
+      if (INSIGHT_AREAS.indexOf(area) < 0) throw rule('AREA_DE_INSIGHT', 'A área é app, metodo ou agente.')
+      var texto = str(input.texto)
+      if (!texto) throw rule('TEXTO_OBRIGATORIO', 'Diga em uma a três frases o que aconteceu.')
+      var hoje = new Date(Date.now() - 24 * 3600 * 1000).toISOString().replace('T', ' ')
+      var recentes = ctx.app.findRecordsByFilter('insights', 'user_id = {:u} && created >= {:d}', '-created', INSIGHTS_POR_DIA, 0, {
+        u: ctx.userId,
+        d: hoje,
+      })
+      for (var i = 0; i < recentes.length; i++) {
+        if (recentes[i].getString('text') === texto.slice(0, 2000))
+          return { resumo: 'Este insight já estava anotado', insight_id: recentes[i].id, repetido: true }
+      }
+      if (recentes.length >= INSIGHTS_POR_DIA)
+        throw rule('INSIGHTS_DEMAIS', 'Já há ' + INSIGHTS_POR_DIA + ' insights nas últimas 24 horas. Junte os próximos em um só.')
+      var r = new Record(ctx.app.findCollectionByNameOrId('insights'))
+      r.set('user_id', ctx.userId)
+      if (ctx.actor && ctx.actor.agent) {
+        r.set('agent_id', ctx.actor.agent.id)
+        r.set('agent_name', ctx.actor.agent.getString('name'))
+      }
+      r.set('kind', tipo)
+      r.set('area', area)
+      r.set('text', texto.slice(0, 2000))
+      r.set('quote', str(input.fala_da_pessoa).slice(0, 500))
+      r.set('context', str(input.contexto).slice(0, 300))
+      r.set('status', 'novo')
+      ctx.app.save(r)
+      return {
+        resumo: 'Anotou um insight de melhoria',
+        insight_id: r.id,
+        lembrete: 'Siga a conversa normalmente. A pessoa vê os insights em Agentes de IA, no app.',
+      }
+    },
+  }
+
+  OPS.listar_insights = {
+    scope: 'ler',
+    title: 'Ver os insights de melhoria',
+    description:
+      'Lista o que os agentes anotaram para melhorar o app e o método, mais recente primeiro, com a contagem por tipo. Use "desde" para ver só um período.',
+    schema: {
+      type: 'object',
+      properties: {
+        desde: { type: 'string', description: 'data AAAA-MM-DD: só o que foi anotado a partir desse dia' },
+        tipo: { type: 'string', enum: Object.keys(INSIGHT_TIPOS) },
+        area: { type: 'string', enum: INSIGHT_AREAS },
+        incluir_descartados: { type: 'boolean' },
+        limite: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+    },
+    run: function (ctx, input) {
+      var f = ['user_id = {:u}']
+      var p = { u: ctx.userId }
+      if (input.incluir_descartados !== true) f.push("status = 'novo'")
+      if (str(input.desde)) {
+        if (!isDate(str(input.desde))) throw rule('DATA_INVALIDA', 'Use a data no formato AAAA-MM-DD.')
+        f.push('created >= {:d}')
+        p.d = str(input.desde) + ' 00:00:00.000Z'
+      }
+      if (str(input.tipo)) {
+        f.push('kind = {:k}')
+        p.k = str(input.tipo)
+      }
+      if (str(input.area)) {
+        f.push('area = {:a}')
+        p.a = str(input.area)
+      }
+      var list = ctx.app.findRecordsByFilter(
+        'insights',
+        f.join(' && '),
+        '-created',
+        Math.min(500, parseInt(input.limite, 10) || 100),
+        0,
+        p,
+      )
+      var porTipo = {}
+      var porArea = {}
+      for (var i = 0; i < list.length; i++) {
+        var k = list[i].getString('kind')
+        var a = list[i].getString('area')
+        porTipo[k] = (porTipo[k] || 0) + 1
+        porArea[a] = (porArea[a] || 0) + 1
+      }
+      return { insights: list.map(insightView), total: list.length, por_tipo: porTipo, por_area: porArea, tipos: INSIGHT_TIPOS }
+    },
+  }
+
+  OPS.descartar_insight = {
+    scope: 'dono',
+    write: false,
+    registra: true,
+    title: 'Descartar um insight',
+    description: 'Tira um insight da lista (ou devolve, com restaurar=true). Só a pessoa faz, no app.',
+    schema: {
+      type: 'object',
+      required: ['insight_id'],
+      properties: { insight_id: S_ID, restaurar: { type: 'boolean' } },
+    },
+    run: function (ctx, input) {
+      if (ctx.actor && ctx.actor.type === 'agente') throw new ForbiddenError('Só a pessoa descarta insights, no app.')
+      var r = findOwned(ctx.app, 'insights', str(input.insight_id), ctx.userId, 'Insight')
+      r.set('status', input.restaurar === true ? 'novo' : 'descartado')
+      ctx.app.save(r)
+      return { resumo: input.restaurar === true ? 'Devolveu o insight' : 'Descartou o insight', insight: insightView(r) }
+    },
+  }
+
   function scopesAllow(scopes, scope) {
     return scopes.indexOf(scope) >= 0 || (scope === 'propor' && scopes.indexOf('escolher') >= 0)
   }
@@ -3837,7 +4023,7 @@ function pegadaRota(e) {
         titulo: op.title,
         descricao: op.description,
         escopo: op.scope,
-        escrita: !!op.write,
+        escrita: !!op.write || !!op.registra,
         escolha_do_metodo: !!op.choice || typeof op.isChoice === 'function',
         entrada: op.schema,
       }
@@ -3860,6 +4046,7 @@ function pegadaRota(e) {
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
     'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
+    'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app.',
     'ENSINAR: o método se aprende usando. Quando a pessoa confundir dois conceitos ou perguntar o que é algo, chame explicar e responda em duas ou três frases, com um exemplo dela. Nunca dê aula sem ser pedido.',
     'JEITO DE FALAR: mensagens curtas, uma pergunta por vez, as palavras do método (Avanço, Resultado, Hoje, Caixa, Mapa, Esperando, Depois). Erros de regra voltam com a explicação: corrija e tente de novo, ou explique à pessoa.',
   ]
@@ -4149,7 +4336,7 @@ function pegadaRota(e) {
         dica: 'Troque {id} pelo id que as ferramentas devolvem para mandar à pessoa o link direto do item.',
       },
       conta: [
-        { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes e dizer o que cada um pode.' },
+        { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes, dizer o que cada um pode e ver o que eles anotaram para melhorar o Pegada.' },
         { nome: 'Histórico', endereco: em('/historico'), para_que: 'Tudo o que foi feito, por quem, com Desfazer.' },
         { nome: 'Lixeira', endereco: em('/lixeira'), para_que: 'O que foi excluído. Restaurar, ou excluir de vez (só a pessoa).' },
         { nome: 'Configurações', endereco: em('/configuracoes'), para_que: 'Perfil, fuso, entrada, privacidade e segurança.' },
@@ -4181,6 +4368,8 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
     { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },
     { a_pessoa_diz: 'Desfaz', voce: 'desfazer com o evento_id da última operação.' },
+    { a_pessoa_diz: 'Não entendi / isso é confuso / queria que desse para...', voce: 'Ajude primeiro. Depois registrar_insight, em silêncio, com o que travou ou faltou.' },
+    { a_pessoa_diz: 'O que você anotou para melhorar o Pegada?', voce: 'listar_insights.' },
     { a_pessoa_diz: 'Onde eu vejo isso?', voce: 'Responda com o lugar do app e o link, usando "app" deste manual.' },
   ]
 
@@ -4220,9 +4409,9 @@ function pegadaRota(e) {
         inputSchema: op.schema,
         annotations: {
           title: op.title,
-          readOnlyHint: !op.write,
+          readOnlyHint: !op.write && !op.registra,
           destructiveHint: op.confirm === true,
-          idempotentHint: !op.write,
+          idempotentHint: !op.write && !op.registra,
           openWorldHint: false,
         },
         _meta: { escopo: op.scope, escolha_do_metodo: choice },

@@ -15,6 +15,7 @@ import { checkEligibility, isEligibleForFocusDisplay, isSelectableForFocus, reso
 import { AvancoPrincipalCard } from '@/components/AvancoPrincipalCard'
 import { FolhaDeEscolha } from '@/components/hoje/FolhaDeEscolha'
 import { FecharODia } from '@/components/hoje/FecharODia'
+import { AgenteHoje } from '@/components/hoje/AgenteHoje'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { dayInZone, todayInZone, ownerTimezone } from '@/lib/datetime'
@@ -244,6 +245,7 @@ export const TodayPage: React.FC = () => {
           </div>
         )}
 
+        <AgenteHoje />
         <ExemploVivo onCriado={() => void loadData()} />
         <Dica id="hoje-fio">
           O seu propósito fica no topo de cada tela. Em cada avanço, as notas mostram de onde ele vem: a

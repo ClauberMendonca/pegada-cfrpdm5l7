@@ -18,6 +18,7 @@ import { MapPage } from '@/pages/MapPage'
 import { ReviewPage } from '@/pages/ReviewPage'
 import SettingsPage from '@/pages/SettingsPage'
 import { ActivityPage } from '@/pages/ActivityPage'
+import AgentesPage from '@/pages/AgentesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ConvitePage } from '@/pages/ConvitePage'
 import { EsqueciSenhaPage, NovaSenhaPage, ConfirmarEmailPage } from '@/pages/SenhaPages'
@@ -65,8 +66,10 @@ const ProtectedRoutes = () => {
             {/* A Caixa recebe o que foi capturado e espera decisão. */}
             <Route path="/caixa" element={<CapturesPage />} />
             <Route path="/capturas" element={<Redireciona para="/caixa" />} />
-            {/* Histórico com desfazer e o cadastro de agentes. */}
+            {/* Histórico com desfazer: o que a pessoa, a IA e os agentes fizeram. */}
             <Route path="/historico" element={<ActivityPage />} />
+            {/* Agentes de IA: ligar o Muse ou outro agente e dizer o que ele pode. */}
+            <Route path="/agentes" element={<AgentesPage />} />
             <Route path="/atividade" element={<Redireciona para="/historico" />} />
             {/* O Mapa é a casa dos cinco elementos: toda ficha mora embaixo dele. */}
             <Route path="/mapa" element={<MapPage />}>

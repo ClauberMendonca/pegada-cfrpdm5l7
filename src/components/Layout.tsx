@@ -10,6 +10,7 @@ import {
   Inbox,
   Search,
   History,
+  Bot,
   Settings,
   LogOut,
   Trash2,
@@ -65,6 +66,7 @@ const NAV: ItemNav[] = [
 
 const CONTA: { to: string; label: string; icon: IconType }[] = [
   { to: '/configuracoes', label: 'Configurações', icon: Settings },
+  { to: '/agentes', label: 'Agentes de IA', icon: Bot },
   { to: '/historico', label: 'Histórico', icon: History },
   { to: '/lixeira', label: 'Lixeira', icon: Trash2 },
 ]

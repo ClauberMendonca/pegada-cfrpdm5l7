@@ -146,6 +146,10 @@ export async function criarAgente(nome: string, escopos: string[], limitePorHora
   }>('/agentes', { nome, escopos, limite_por_hora: limitePorHora })
 }
 
+export async function mudarEscoposDoAgente(id: string, escopos: string[]) {
+  return send<{ ok: boolean }>(`/agentes/${id}/escopos`, { escopos })
+}
+
 export async function revogarAgente(id: string) {
   return send<{ ok: boolean }>(`/agentes/${id}/revogar`)
 }

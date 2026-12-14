@@ -37,6 +37,10 @@ PEGADA_URL=http://127.0.0.1:8090 PEGADA_TESTE_IA=simulada \
 
 O GitHub roda os mesmos testes em cada pull request (`.github/workflows/testes.yml`).
 
+## Agentes de IA (nível 2)
+
+A pessoa liga o agente dela (Muse, Claude, ChatGPT ou outro) em **Agentes de IA**, no menu do avatar. Cada agente recebe uma chave própria e fala com o servidor MCP em `/backend/v1/pegada/mcp` (Streamable HTTP, `Authorization: Bearer pgd_...`, ou a chave no fim do endereço). Os escopos dizem o que ele pode; excluir e compartilhar sempre passam por confirmação; tudo fica no Histórico e pode ser desfeito. O desenho completo está em `design/pegada-agentes.md`.
+
 ## IA embutida (nível 1)
 
 A rota `POST /backend/v1/pegada/ia/sugerir` chama o Claude pela API da Anthropic e só sugere, nunca grava. Segredos do servidor:
@@ -70,7 +74,7 @@ O método é de cada pessoa. Só o Resultado e o que está abaixo dele (estraté
 - `actions.user_id` é quem está com o avanço. Passar um avanço troca esse campo e anota quem passou em `delegated_by`. As estratégias são sempre de quem criou o resultado.
 - Quem sai ou é tirado perde a leitura na hora, e os avanços que tinha voltam para quem criou o resultado. Resultado compartilhado não vai para a Lixeira: primeiro tira-se as pessoas.
 - Avisos (`notices`) aparecem no sino. O histórico de um resultado (`audit_events.project_id`) é visto por quem participa.
-- Operações: `compartilhar_resultado`, `responder_convite`, `ver_participantes`, `remover_participante`, `sair_do_resultado`, `ligar_resultado_compartilhado`, `passar_avanco`, `devolver_avanco`, `listar_avisos`. São da própria pessoa: agentes não convidam nem passam avanços.
+- Operações: `compartilhar_resultado`, `responder_convite`, `ver_participantes`, `remover_participante`, `sair_do_resultado`, `ligar_resultado_compartilhado`, `passar_avanco`, `devolver_avanco`, `listar_avisos`. Um agente só as alcança com o escopo `compartilhar`, e convidar, tirar, sair e passar um avanço esperam a confirmação da pessoa.
 
 ## Publicar
 

@@ -11,7 +11,7 @@ O sistema visual (`pegada-tokens.css`) diz como as coisas se parecem. Este docum
 | Caixa | Decidir o que entrou: capturas e propostas de agentes | `/caixa` |
 | Revisão | Ajustar o rumo: semanal, trimestral e anual | `/revisao` |
 
-Capturar fica no centro, em todas as telas. O avatar guarda só o que é da conta: Configurações, Histórico e Sair. Toda tela pertence a um dos quatro lugares (`src/lib/pegada/lugar.ts`), e o menu fica sempre aceso.
+Capturar fica no centro, em todas as telas. O avatar guarda só o que é da conta: Configurações, Agentes de IA, Histórico e Sair. Como os agentes operam o método está em `pegada-agentes.md`. Toda tela pertence a um dos quatro lugares (`src/lib/pegada/lugar.ts`), e o menu fica sempre aceso.
 
 ## O Mapa e as fichas
 

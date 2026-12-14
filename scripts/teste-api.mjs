@@ -740,6 +740,67 @@ async function main() {
   })
   const callJson = await mcpCall.json()
   confere('MCP: agente captura', mcpCall.status === 200 && !callJson.error && !callJson.result?.isError, callJson)
+
+  {
+  // --- Agente que executa pela pessoa: escolhas diretas, confirmação para excluir ---
+  const chamar = async (tok, name, args = {}) => {
+    const r = await fetch(BASE + '/backend/v1/pegada/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const j = await r.json()
+    return { erro: !!j.error || !!j.result?.isError, dados: j.result?.structuredContent, texto: j.result?.content?.[0]?.text }
+  }
+  confere('agente padrão não tem decidir_proposta nem excluir', !tools.some((x) => x.name === 'decidir_proposta' || x.name === 'excluir'), tools.map((x) => x.name))
+  confere('MCP: ver_guia está entre as ferramentas', tools.some((x) => x.name === 'ver_guia'))
+  const propoe = await chamar(agToken, 'criar_vontade', { titulo: 'Vontade proposta pelo agente', contexto: 'vida' })
+  confere('agente que só propõe: a escolha fica pendente', !propoe.erro && propoe.dados?.pendente === true && propoe.dados?.proposta?.status === 'pendente', propoe)
+  const negado = await chamar(agToken, 'excluir', { elemento: 'vontade', id: 'x' })
+  confere('agente sem o escopo não exclui', negado.erro, negado)
+
+  const TUDO = ['ler', 'capturar', 'avancos', 'escolher', 'excluir', 'compartilhar', 'confirmar', 'desfazer']
+  const agEx = await http('POST', '/backend/v1/pegada/agentes', { token: t, body: { nome: 'Agente que executa', escopos: TUDO } })
+  const exToken = agEx.json?.token
+  confere('dono cria agente que executa por ele', agEx.status === 200 && agEx.json?.agente?.escopos?.length === TUDO.length, agEx)
+  const guia = await chamar(exToken, 'ver_guia')
+  confere('ver_guia diz o que o agente pode', !guia.erro && guia.dados?.resultado?.voce_pode?.confirmar_na_conversa === true && guia.dados?.resultado?.metodo?.length > 5, guia)
+  const vont = await chamar(exToken, 'criar_vontade', { titulo: 'Vontade criada na conversa', contexto: 'vida' })
+  const vontId = vont.dados?.resultado?.vontade_id
+  confere('agente com "escolher" cria a vontade direto, com evento', !vont.erro && !!vontId && !!vont.dados?.evento_id && !vont.dados?.pendente, vont)
+  const pedeExcluir = await chamar(exToken, 'excluir', { elemento: 'vontade', id: vontId })
+  const pendId = pedeExcluir.dados?.proposta?.id
+  confere('excluir por agente fica pendente, com o resumo do que sai', !pedeExcluir.erro && pedeExcluir.dados?.pendente === true && /Vontade criada na conversa/.test(pedeExcluir.dados?.proposta?.resumo || ''), pedeExcluir)
+  const aindaExiste = await http('GET', '/api/collections/wishes/records/' + vontId, { token: t })
+  confere('nada é excluído antes da confirmação', aindaExiste.status === 200, aindaExiste)
+  const intruso = await http('POST', '/backend/v1/pegada/propostas/' + pendId + '/confirmar', { token: 'Bearer ' + agToken })
+  confere('outro agente não confirma o pedido alheio', intruso.status === 403, intruso)
+  const confirma = await chamar(exToken, 'decidir_proposta', { proposta_id: pendId, decisao: 'confirmar' })
+  confere('agente confirma na conversa e a vontade vai para a Lixeira', !confirma.erro && confirma.dados?.proposta?.status === 'confirmada', confirma)
+  const lixo = await chamar(exToken, 'ver_lixeira')
+  const noLixo = (lixo.dados?.resultado?.itens || []).find((i) => i.titulo === 'Vontade criada na conversa')
+  confere('agente vê a Lixeira', !!noLixo, lixo)
+  const evConf = await http('GET', '/api/collections/audit_events/records?sort=-created&perPage=1&filter=' + encodeURIComponent("op = 'excluir'"), { token: t })
+  confere('histórico registra o agente como autor da exclusão confirmada', evConf.json?.items?.[0]?.actor_type === 'agente' && evConf.json?.items?.[0]?.proposal_id === pendId, evConf)
+  const volta = await chamar(exToken, 'restaurar', { lixeira_id: noLixo?.id })
+  confere('agente restaura da Lixeira', !volta.erro, volta)
+  const deVez = await chamar(exToken, 'esvaziar_lixeira', {})
+  confere('excluir de vez continua só da pessoa', deVez.erro, deVez)
+  const desfaz = await chamar(exToken, 'desfazer', { evento_id: vont.dados?.evento_id })
+  confere('agente desfaz o que ele mesmo fez', !desfaz.erro, desfaz)
+
+  // Sem "confirmar", o pedido espera a pessoa na Caixa do app.
+  const menos = await http('POST', '/backend/v1/pegada/agentes/' + agEx.json?.agente?.id + '/escopos', { token: t, body: { escopos: TUDO.filter((x) => x !== 'confirmar') } })
+  confere('dono muda o que o agente pode', menos.status === 200 && !menos.json?.agente?.escopos?.includes('confirmar'), menos)
+  const v2 = await chamar(exToken, 'criar_vontade', { titulo: 'Vontade para excluir pelo app', contexto: 'vida' })
+  const pede2 = await chamar(exToken, 'excluir', { elemento: 'vontade', id: v2.dados?.resultado?.vontade_id })
+  const semPoder = await http('POST', '/backend/v1/pegada/propostas/' + pede2.dados?.proposta?.id + '/confirmar', { token: 'Bearer ' + exToken })
+  confere('sem "confirmar", o agente não confirma o próprio pedido', semPoder.status === 403, semPoder)
+  const donoConfirma = await http('POST', '/backend/v1/pegada/propostas/' + pede2.dados?.proposta?.id + '/confirmar', { token: t })
+  confere('a pessoa confirma na Caixa e a exclusão acontece', donoConfirma.status === 200 && donoConfirma.json?.proposta?.status === 'confirmada', donoConfirma)
+  await http('POST', '/backend/v1/pegada/agentes/' + agEx.json?.agente?.id + '/revogar', { token: t })
+  }
+
   const revog = await http('POST', '/backend/v1/pegada/agentes/' + ag.json?.agente?.id + '/revogar', { token: t })
   confere('dono revoga o agente', revog.status === 200, revog)
   const aposRevog = await fetch(BASE + '/backend/v1/pegada/mcp/' + agToken, {

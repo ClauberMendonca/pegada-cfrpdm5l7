@@ -59,8 +59,14 @@ Na tela **Agentes de IA** (`/agentes`, no menu do avatar) isso vira três escolh
 
 A ferramenta `ver_guia` entrega ao agente o método em poucas linhas e como conduzir: dizer o fio em uma linha, fazer uma pergunta só quando falta o "para quê", mandar para a Caixa quando a pessoa não quer decidir, pedir o rastro antes de concluir estudo, reflexão e ideia, e respeitar o avanço principal do dia. Assim qualquer agente aplica o Pegada do mesmo jeito, sem depender de instruções escritas em cada um.
 
+## Ritmo e ensino
+
+- `ver_roteiro` diz ao agente como conduzir quatro momentos, já com a situação da pessoa: o primeiro uso (começa por um resultado real e sobe a escada aos poucos), a manhã, a noite e a revisão da semana.
+- `explicar` devolve cada conceito do método em poucas linhas: o que é, a pergunta de teste, um exemplo, o erro comum e exemplos da própria pessoa. O agente ensina quando a pessoa precisa, nunca em aula.
+- `ver_guia` diz onde a pessoa está no começo do método (`comeco`), para o agente saber o próximo degrau.
+- Em **Hoje**, uma linha mostra a última coisa que o agente fez no dia, com Desfazer e o caminho para o Histórico.
+
 ## Próximos passos
 
-- Testar com o Muse do Clauber, na prévia, e ajustar o passo a passo da tela ao que o Muse de fato pede.
-- Ritmo: de manhã o Hoje, à noite o que avançou. Depende de como o Muse agenda tarefas; se não agendar, o Pegada pode chamar o agente por um webhook.
-- Entrada por login (OAuth) para agentes que não aceitam chave, se o teste mostrar necessidade.
+- Mensagem que parte do Pegada (o Hoje de manhã) para agentes que não agendam sozinhos.
+- Entrada por login (OAuth) para agentes que não aceitam chave, se algum exigir.

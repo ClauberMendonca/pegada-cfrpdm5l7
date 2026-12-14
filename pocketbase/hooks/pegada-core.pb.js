@@ -3859,6 +3859,8 @@ function pegadaRota(e) {
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
+    'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
+    'ENSINAR: o método se aprende usando. Quando a pessoa confundir dois conceitos ou perguntar o que é algo, chame explicar e responda em duas ou três frases, com um exemplo dela. Nunca dê aula sem ser pedido.',
     'JEITO DE FALAR: mensagens curtas, uma pergunta por vez, as palavras do método (Avanço, Resultado, Hoje, Caixa, Mapa, Esperando, Depois). Erros de regra voltam com a explicação: corrija e tente de novo, ou explique à pessoa.',
   ]
 
@@ -3886,7 +3888,237 @@ function pegadaRota(e) {
           desfazer: has('desfazer') ? 'o que você mesmo fez' : 'não',
         },
         proposito: purposeOf(ctx.app, ctx.userId) || null,
+        comeco: comecoDe(ctx.app, ctx.userId),
       }
+    },
+  }
+
+  // ---------------------------------------------------------------- roteiros e ensino
+
+  // Onde a pessoa está no começo do método: o que já existe e o que falta.
+  function comecoDe(app, userId) {
+    var conta = function (col, extra) {
+      var f = { user_id: userId }
+      for (var k in extra || {}) f[k] = extra[k]
+      return app.countRecords(col, $dbx.hashExp(f))
+    }
+    var tem = {
+      proposito: !!purposeOf(app, userId),
+      vontades: conta('wishes') > 0,
+      responsabilidades: conta('responsibilities') > 0,
+      resultados: conta('projects') > 0,
+      avancos: conta('actions') > 0,
+    }
+    var falta = !tem.avancos && !tem.resultados
+      ? 'resultado'
+      : !tem.proposito
+        ? 'proposito'
+        : !tem.vontades && !tem.responsabilidades
+          ? 'origem'
+          : !tem.resultados
+            ? 'resultado'
+            : !tem.avancos
+              ? 'avanco'
+              : ''
+    return { tem: tem, proximo_passo: falta || null, completo: !falta }
+  }
+
+  var ROTEIROS = {
+    primeiro_uso: {
+      quando: 'Na primeira conversa, ou enquanto "comeco.completo" for falso.',
+      passos: [
+        'Não explique o método inteiro. Comece por algo real: "O que você mais quer ver pronto nas próximas semanas?"',
+        'Transforme a resposta em um Resultado: um estado alcançado, escrito como algo já pronto, com prazo. Confirme a frase com a pessoa e registre (criar_resultado).',
+        'Pergunte o primeiro passo concreto e registre como Avanço ligado a esse resultado (criar_avanco). Diga o fio: "Faço X, para alcançar Y".',
+        'Só então suba um degrau: "Isso é algo que você quer construir, ou algo que alguém cobra de você?" Quer construir é Vontade; alguém cobra é Responsabilidade. Registre e ligue o resultado (editar_resultado).',
+        'O Propósito fica por último e sem pressa: "Olhando para o que você quer e pelo que responde, para que você existe?" Ofereça a forma "Eu existo para [verbo] [quem ou o quê], para que [mudança]". Se a pessoa não quiser agora, siga em frente.',
+        'Feche mostrando a escada inteira em três linhas, do Propósito ao avanço, e diga que o app mostra isso no Mapa.',
+      ],
+      cuidado: 'Um degrau por conversa já é bom. Pare quando a pessoa der sinal de cansaço.',
+    },
+    manha: {
+      quando: 'De manhã, ou quando a pessoa perguntar pelo dia.',
+      passos: [
+        'Leia "dia" (já vem aqui). Diga o avanço principal com o fio dele em uma linha. Se não houver, pergunte: "Qual avanço mais aproxima um resultado seu hoje?" e registre com definir_avanco_principal.',
+        'Diga os compromissos com hora e o que vence hoje.',
+        'Mostre os escolhidos para hoje. Se forem mais de cinco, pergunte o que pode sair (escolher_para_hoje).',
+        'Se houver capturas ou propostas pendentes, diga só que existem e ofereça decidir agora ou depois.',
+        'Termine com uma frase curta, sem lista de tarefas longa.',
+      ],
+      cuidado: 'A mensagem inteira cabe em uma tela de celular.',
+    },
+    noite: {
+      quando: 'No fim do dia.',
+      passos: [
+        'Pergunte "O que avançou hoje?" antes de mostrar qualquer lista.',
+        'Conclua o que a pessoa disser que fez (concluir_avanco). Estudo, reflexão e ideia pedem o rastro: "O que ficou disso?"',
+        'Para o que ficou aberto em "dia", pergunte item a item, no máximo três: fica para amanhã, vira Esperando, vai para Depois, ou cancela? Não trate como falha.',
+        'Se surgir algo novo na conversa, capture (capturar) em vez de decidir agora.',
+        'Feche dizendo a qual resultado o dia mais serviu, usando "feitos_hoje".',
+      ],
+      cuidado: 'Sem cobrança e sem contagem. O fio importa mais que o número.',
+    },
+    semana: {
+      quando: 'Uma vez por semana, no dia que a pessoa escolher.',
+      passos: [
+        'Chame ver_resumo_semana. Comece pelo espelho: o que foi concluído, agrupado por resultado.',
+        'Mostre o balanço entre construir (Vontades), sustentar (Responsabilidades) e livres. Pergunte se essa divisão é a que a pessoa quer.',
+        'Para cada resultado ativo parado, pergunte: sigo, pauso, deixo para Depois ou abandono? Abandonar é uma escolha legítima (decidir_resultado).',
+        'Para cada estratégia com sinal de teste, pergunte se a aposta está funcionando. Se não, arquive a estratégia e pergunte por outro caminho.',
+        'Passe pelas Esperas abertas: alguma destravou?',
+        'Feche escolhendo com a pessoa o resultado que mais importa na próxima semana.',
+      ],
+      cuidado: 'Aqui os números aparecem. No dia a dia, não.',
+    },
+  }
+
+  OPS.ver_roteiro = {
+    scope: 'ler',
+    title: 'Ver o roteiro de um momento',
+    description:
+      'Devolve como conduzir a conversa em um momento do método, já com a situação atual da pessoa: primeiro_uso (os primeiros passos), manha (abrir o dia), noite (fechar o dia) ou semana (revisão). Chame antes de conduzir qualquer um deles.',
+    schema: {
+      type: 'object',
+      required: ['momento'],
+      properties: { momento: { type: 'string', enum: ['primeiro_uso', 'manha', 'noite', 'semana'] } },
+    },
+    run: function (ctx, input) {
+      var m = str(input.momento)
+      var r = ROTEIROS[m]
+      if (!r) throw rule('MOMENTO', 'momento deve ser primeiro_uso, manha, noite ou semana.')
+      var out = { momento: m, quando: r.quando, passos: r.passos, cuidado: r.cuidado }
+      out.comeco = comecoDe(ctx.app, ctx.userId)
+      if (m === 'manha' || m === 'noite') out.dia = OPS.ver_fio_de_hoje.run(ctx, {})
+      if (m === 'noite') {
+        var hoje = todayFor(ctx.app, ctx.userId)
+        var purpose = purposeOf(ctx.app, ctx.userId)
+        var cache = {}
+        var feitos = ctx.app.findRecordsByFilter(
+          'actions',
+          "user_id = {:u} && status = 'feita' && completed_at >= {:s}",
+          '-completed_at',
+          50,
+          0,
+          { u: ctx.userId, s: hoje + ' 00:00:00' },
+        )
+        out.feitos_hoje = feitos.map(function (a) {
+          var v = actionView(ctx.app, a, purpose, cache)
+          return { id: v.id, titulo: v.titulo, fio: v.fio || v.porque || null }
+        })
+      }
+      if (m !== 'primeiro_uso' && !out.comeco.completo)
+        out.aviso = 'A pessoa ainda está começando. Considere o roteiro primeiro_uso antes deste.'
+      return out
+    },
+  }
+
+  var CONCEITOS = {
+    proposito: {
+      o_que_e: 'Uma frase que diz para que a pessoa existe. É o topo da escada: tudo o mais responde a ele.',
+      forma: 'Eu existo para [verbo] [quem ou o quê], para que [mudança].',
+      exemplo: 'Eu existo para cuidar de quem amo, para que todos cresçam com calma.',
+      erro_comum: 'Tratar como meta. Propósito não se conclui; ele dá direção.',
+    },
+    vontade: {
+      o_que_e: 'Algo que a pessoa quer construir e que ninguém cobra se ela largar. Não tem linha de chegada: os resultados nascem dentro dela.',
+      teste: 'Se eu largar, alguém me cobra? Não: é Vontade.',
+      exemplo: 'Voltar a tocar violão.',
+      erro_comum: 'Escrever como tarefa ("comprar um violão"). Isso é um avanço.',
+    },
+    responsabilidade: {
+      o_que_e: 'Algo pelo qual a pessoa responde hoje e que alguém cobra se ela largar. É um compromisso contínuo, com um padrão a manter.',
+      teste: 'Se eu largar, alguém me cobra? Sim: é Responsabilidade.',
+      exemplo: 'Cuidar da saúde da família.',
+      erro_comum: 'Escrever o papel ("pai", "gerente") em vez do que se responde.',
+    },
+    resultado: {
+      o_que_e: 'Um estado alcançado, com prazo, e um jeito de saber que chegou. Nasce de uma Vontade ou de uma Responsabilidade, nunca das duas. O método sugere poucos ativos por vez (no máximo 7).',
+      forma: 'Escrito como algo já pronto: "Corrida de 10 km concluída".',
+      exemplo: 'Proposta da Acme fechada até sexta.',
+      erro_comum: 'Escrever uma atividade ("correr mais"). Pergunte: como vou saber que cheguei?',
+    },
+    estrategia: {
+      o_que_e: 'Uma aposta de caminho para um resultado. É uma hipótese, e pode ter um sinal de teste.',
+      forma: 'Se em [tempo] não houver [sinal], a aposta falhou.',
+      exemplo: 'Treinar três vezes por semana. Se em quatro semanas eu não correr 5 km, mudo o caminho.',
+      erro_comum: 'Insistir no caminho quando o sinal já mostrou que não funciona. O resultado fica; a estratégia muda.',
+    },
+    avanco: {
+      o_que_e: 'Um passo concreto que aproxima um resultado ou mantém uma responsabilidade de pé. Tem um tipo: ação, compromisso, estudo, reflexão, ideia ou espera.',
+      forma: 'Título curto começando por verbo.',
+      exemplo: 'Enviar a proposta revisada.',
+      erro_comum: 'Avanço grande demais. Se não dá para começar hoje, ainda é um resultado.',
+    },
+    fio: {
+      o_que_e: 'A frase do porquê de um avanço: a ligação dele com o resultado, a origem e o propósito. Para cima é "para quê", para baixo é "como".',
+      forma: 'Faço isto, para alcançar aquilo, porque é o que me move.',
+      exemplo: 'Envio a proposta, para fechar a Acme, porque respondo pelo crescimento da empresa.',
+      erro_comum: 'Achar que todo avanço precisa de fio. Avanço livre é legítimo.',
+    },
+    rastro: {
+      o_que_e: 'A nota do que ficou de um estudo, uma reflexão ou uma ideia. Sem ela, esses avanços não se concluem.',
+      teste: 'O que ficou disso?',
+      exemplo: 'Li o capítulo 3: a ideia que levo é revisar a semana antes de planejar.',
+      erro_comum: 'Marcar o estudo como feito sem guardar nada dele.',
+    },
+    hoje: {
+      o_que_e: 'O lugar de agir. Um avanço principal, os compromissos do dia e poucos avanços escolhidos (de três a cinco).',
+      teste: 'Qual avanço mais aproxima um resultado meu hoje?',
+      exemplo: 'Principal: enviar a proposta. Também hoje: ligar para o contador, treinar.',
+      erro_comum: 'Encher o dia. O que não cabe continua no Mapa.',
+    },
+    caixa: {
+      o_que_e: 'O lugar de decidir o que entrou: capturas e pedidos do agente que esperam a pessoa. Tudo que surge e ainda não tem lugar vai para lá.',
+      teste: 'Isto vira avanço, resultado, vontade, responsabilidade, ou descarto?',
+      exemplo: 'Captura "ver seguro do carro" vira um avanço ligado a "Casa em ordem".',
+      erro_comum: 'Decidir na hora em que a coisa aparece. Capture agora, decida depois.',
+    },
+    revisao: {
+      o_que_e: 'O lugar de ajustar o rumo: semanal, trimestral e anual. É onde os números aparecem.',
+      teste: 'O que eu fiz serviu ao que eu escolhi?',
+      exemplo: 'Na semana, ver o que foi concluído por resultado e decidir o que segue, pausa ou sai.',
+      erro_comum: 'Usar a revisão para se cobrar. Abandonar um resultado é uma escolha legítima.',
+    },
+  }
+
+  // Exemplos da própria pessoa para um conceito, quando existem.
+  function exemplosDe(app, userId, conceito) {
+    var de = { vontade: 'wishes', responsabilidade: 'responsibilities', resultado: 'projects', estrategia: 'strategies', avanco: 'actions' }
+    if (conceito === 'proposito') {
+      var p = purposeOf(app, userId)
+      return p ? [p] : []
+    }
+    var col = de[conceito]
+    if (!col) return []
+    try {
+      return app.findRecordsByFilter(col, 'user_id = {:u}', '-created', 3, 0, { u: userId }).map(function (r) {
+        return r.getString('title')
+      })
+    } catch (_) {
+      return []
+    }
+  }
+
+  OPS.explicar = {
+    scope: 'ler',
+    title: 'Explicar um conceito do método',
+    description:
+      'Devolve a explicação curta de um conceito do Pegada (proposito, vontade, responsabilidade, resultado, estrategia, avanco, fio, rastro, hoje, caixa, revisao): o que é, a pergunta de teste ou a forma, um exemplo, o erro comum e exemplos da própria pessoa. Use quando ela perguntar "o que é...", confundir dois conceitos ou escrever um no lugar do outro. Sem conceito, lista todos.',
+    schema: {
+      type: 'object',
+      properties: { conceito: { type: 'string', enum: Object.keys(CONCEITOS) } },
+    },
+    run: function (ctx, input) {
+      var c = str(input.conceito)
+      if (!c) return { conceitos: Object.keys(CONCEITOS), dica: 'Explique um de cada vez, e só quando a pessoa precisar.' }
+      var def = CONCEITOS[c]
+      if (!def) throw rule('CONCEITO', 'conceito deve ser um de: ' + Object.keys(CONCEITOS).join(', ') + '.')
+      var out = { conceito: c }
+      for (var k in def) out[k] = def[k]
+      out.da_pessoa = exemplosDe(ctx.app, ctx.userId, c)
+      out.como_ensinar =
+        'Duas ou três frases, com um exemplo da própria pessoa se houver. Termine com a pergunta de teste, não com mais teoria.'
+      return out
     },
   }
 

@@ -3847,8 +3847,8 @@ function pegadaRota(e) {
   var MCP_INSTRUCTIONS =
     'Pegada é um método de execução que liga cada passo do dia ao resultado escolhido e ao propósito da pessoa ' +
     '("Faço isto, para alcançar aquilo, porque é o que me move"). Você opera o Pegada em nome da pessoa, na conversa; ' +
-    'o app é o painel onde ela vê e ajusta. Chame ver_guia antes de começar: ele traz o método, como conduzir a ' +
-    'conversa e o que você pode fazer aqui. Tudo que você faz fica no histórico e pode ser desfeito.'
+    'o app é o painel onde ela vê e ajusta. Ao ser ligado, chame ver_manual uma vez e guarde: ele traz o método, os ' +
+    'conceitos, os roteiros e o app tela por tela. No começo de cada conversa, ver_guia basta. Tudo que você faz fica no histórico e pode ser desfeito.'
 
   var GUIA_METODO = [
     'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo; até 7 ativos) → Estratégias (apostas de caminho, testáveis) → Avanços (acao, compromisso, estudo, reflexao, ideia, espera). Para cima é "para quê", para baixo é "como".',
@@ -4119,6 +4119,93 @@ function pegadaRota(e) {
       out.como_ensinar =
         'Duas ou três frases, com um exemplo da própria pessoa se houver. Termine com a pergunta de teste, não com mais teoria.'
       return out
+    },
+  }
+
+  // ---------------------------------------------------------------- manual completo
+
+  // O app como a pessoa o vê, para o agente dizer onde cada coisa está.
+  function appDoManual() {
+    var base = String($os.getenv('PEGADA_URL') || '').replace(/\/+$/, '')
+    var em = function (path) {
+      return base ? base + path : path
+    }
+    return {
+      endereco: base || null,
+      papel: 'O app é o painel: mostra o que existe, deixa ajustar à mão e guarda o histórico. A execução acontece na conversa com o agente.',
+      lugares: [
+        { nome: 'Hoje', endereco: em('/'), para_que: 'Agir. O avanço principal, os compromissos, o que vence e os poucos avanços escolhidos para o dia. Mostra também a última coisa que o agente fez, com Desfazer.' },
+        { nome: 'Mapa', endereco: em('/mapa'), para_que: 'Ver o todo. A escada inteira, do Propósito aos avanços, em três ramos: Vontades, Responsabilidades e Livres. "Depois" guarda resultados sem prazo; "Encerrados" fica no fim.' },
+        { nome: 'Caixa', endereco: em('/caixa'), para_que: 'Decidir o que entrou: capturas e pedidos do agente que esperam a confirmação da pessoa.' },
+        { nome: 'Revisão', endereco: em('/revisao'), para_que: 'Ajustar o rumo: semanal, trimestral e anual. É onde os números aparecem.' },
+      ],
+      fichas: {
+        o_que_sao: 'Cada elemento tem uma ficha com três zonas: "Para quê" em cima, o item no meio e "Como" embaixo. Toda ficha tem editar, arquivar e excluir.',
+        proposito: em('/mapa/proposito'),
+        vontade: em('/mapa/vontade/{id}'),
+        responsabilidade: em('/mapa/responsabilidade/{id}'),
+        resultado: em('/mapa/resultado/{id}'),
+        avanco: em('/mapa/avanco/{id}'),
+        dica: 'Troque {id} pelo id que as ferramentas devolvem para mandar à pessoa o link direto do item.',
+      },
+      conta: [
+        { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes e dizer o que cada um pode.' },
+        { nome: 'Histórico', endereco: em('/historico'), para_que: 'Tudo o que foi feito, por quem, com Desfazer.' },
+        { nome: 'Lixeira', endereco: em('/lixeira'), para_que: 'O que foi excluído. Restaurar, ou excluir de vez (só a pessoa).' },
+        { nome: 'Configurações', endereco: em('/configuracoes'), para_que: 'Perfil, fuso, entrada, privacidade e segurança.' },
+      ],
+      gestos: [
+        'O botão laranja no centro captura ou cria um avanço, em qualquer tela.',
+        'A lupa busca em tudo. No computador: C captura, / busca, 1 a 4 trocam de lugar.',
+        'O sino mostra avisos de resultados compartilhados.',
+        'No Mapa, o ponto ao lado de um avanço escolhe o dia; laranja quer dizer que está em Hoje.',
+      ],
+      compartilhar: 'Só o Resultado e o que está abaixo dele se compartilha. Propósito, Vontades e Responsabilidades nunca aparecem para outra pessoa.',
+      palavras: {
+        usar: ['Avanço principal', 'Hoje', 'Esperando', 'Depois', 'Caixa', 'Mapa', 'Prazo', 'Descartar'],
+        evitar: ['foco', 'próximo avanço', 'aguardando', 'bloqueado', 'futuro', 'rascunho', 'catálogo', 'tarefa', 'projeto', 'meta'],
+      },
+    }
+  }
+
+  var SITUACOES = [
+    { a_pessoa_diz: 'Preciso fazer X', voce: 'criar_avanco, ligado ao resultado se estiver claro. Sem clareza, uma pergunta; sem resposta, capturar.' },
+    { a_pessoa_diz: 'Anota isso / lembrei de uma coisa', voce: 'capturar. Vai para a Caixa.' },
+    { a_pessoa_diz: 'Fiz X / terminei X', voce: 'listar_avancos para achar, depois concluir_avanco. Estudo, reflexão e ideia pedem o rastro.' },
+    { a_pessoa_diz: 'O que eu tenho hoje?', voce: 'ver_roteiro com momento manha.' },
+    { a_pessoa_diz: 'Vamos fechar o dia', voce: 'ver_roteiro com momento noite.' },
+    { a_pessoa_diz: 'Quero X até tal data', voce: 'criar_resultado, escrito como estado alcançado, com prazo. Pergunte de qual vontade ou responsabilidade nasce.' },
+    { a_pessoa_diz: 'Estou esperando fulano', voce: 'criar_avanco do tipo espera, ou mudar_situacao_avanco.' },
+    { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois, ou decidir_resultado com futuro.' },
+    { a_pessoa_diz: 'Como estou indo?', voce: 'ver_roteiro com momento semana, depois ver_resumo_semana.' },
+    { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
+    { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },
+    { a_pessoa_diz: 'Desfaz', voce: 'desfazer com o evento_id da última operação.' },
+    { a_pessoa_diz: 'Onde eu vejo isso?', voce: 'Responda com o lugar do app e o link, usando "app" deste manual.' },
+  ]
+
+  OPS.ver_manual = {
+    scope: 'ler',
+    title: 'Ver o manual completo',
+    description:
+      'Devolve de uma vez tudo o que um agente precisa saber: o método, todos os conceitos, os roteiros de cada momento, o app tela por tela com os endereços, e o que fazer em cada situação comum. Chame uma vez ao ser ligado, ou quando a pessoa pedir para você aprender o Pegada, e guarde na sua memória.',
+    schema: { type: 'object', properties: {} },
+    run: function (ctx) {
+      var roteiros = {}
+      for (var m in ROTEIROS) roteiros[m] = ROTEIROS[m]
+      return {
+        como_usar_este_manual:
+          'Leia tudo e guarde na sua memória ou habilidade, para não precisar reler a cada conversa. Depois diga à pessoa, em poucas linhas, como você vai ajudá-la. As situações de cada momento continuam vindo de ver_roteiro, que traz os dados do dia.',
+        em_uma_frase: 'Pegada liga cada passo do dia ao resultado escolhido e ao propósito: "Faço isto, para alcançar aquilo, porque é o que me move".',
+        metodo: GUIA_METODO,
+        conceitos: CONCEITOS,
+        roteiros: roteiros,
+        situacoes: SITUACOES,
+        app: appDoManual(),
+        voce_pode: OPS.ver_guia.run(ctx).voce_pode,
+        comeco: comecoDe(ctx.app, ctx.userId),
+        versao: VERSION,
+      }
     },
   }
 

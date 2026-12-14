@@ -91,11 +91,33 @@ function Bloco({ children }: { children: string }) {
   )
 }
 
+const AULA =
+  'Chame a ferramenta ver_manual do Pegada e leia tudo: o método, os conceitos, os roteiros, as situações e o app tela por tela. Guarde na sua memória e na habilidade Pegada, para não precisar reler a cada conversa. Depois me diga, em cinco linhas, como você vai me ajudar no dia a dia, e me pergunte em que horário quero receber o Hoje de manhã e fechar o dia à noite.'
+
+/** A aula: uma mensagem que faz o agente aprender o método e o app de uma vez. */
+function EnsinarOAgente() {
+  return (
+    <section
+      aria-label="Ensinar o agente"
+      data-ensinar
+      className="space-y-3 rounded-[20px] border border-border bg-card p-5"
+    >
+      <h2 className="text-[17px] font-semibold text-foreground">Ensine o Pegada ao seu agente</h2>
+      <p className="text-sm text-muted-foreground">
+        Envie esta mensagem uma vez. Ele lê o manual do método e do app, guarda, e passa a conduzir o seu dia do
+        jeito do Pegada. Vale reenviar quando o app ganhar novidades.
+      </p>
+      <Bloco>{AULA}</Bloco>
+      <Copiar texto={AULA} rotulo="Copiar a mensagem" />
+    </section>
+  )
+}
+
 /** O passo a passo depois de criar: o token aparece uma vez só. */
 function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFechar: () => void }) {
   const url = mcpUrl()
   const urlComChave = `${url}/${token}`
-  const pedido = `Crie um conector personalizado chamado Pegada. É um servidor MCP por HTTP (Streamable HTTP) neste endereço: ${url} . A autenticação é um token Bearer no cabeçalho Authorization. Peça o token pelo campo seguro de credenciais, não pela conversa. Depois liste as ferramentas, chame ver_guia e salve como habilidade.`
+  const pedido = `Crie um conector personalizado chamado Pegada. É um servidor MCP por HTTP (Streamable HTTP) neste endereço: ${url} . A autenticação é um token Bearer no cabeçalho Authorization. Peça o token pelo campo seguro de credenciais, não pela conversa. Depois liste as ferramentas, chame ver_manual, guarde o que ele traz na sua memória e salve como habilidade.`
 
   return (
     <section
@@ -287,6 +309,8 @@ export default function AgentesPage() {
           </section>
         )
       )}
+
+      {ativos.length > 0 && <EnsinarOAgente />}
 
       <section aria-label="Ligar um agente" className="space-y-4 rounded-[20px] border border-border bg-card p-5">
         <h2 className="text-[17px] font-semibold text-foreground">

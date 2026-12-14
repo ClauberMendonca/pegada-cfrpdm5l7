@@ -763,6 +763,10 @@ async function main() {
   confere('explicar devolve o conceito com exemplos da própria pessoa', !ensina.erro && !!ensina.dados?.resultado?.o_que_e && ensina.dados?.resultado?.da_pessoa?.length > 0, ensina)
   const todosConceitos = await chamar(agToken, 'explicar', {})
   confere('explicar sem conceito lista todos', !todosConceitos.erro && todosConceitos.dados?.resultado?.conceitos?.length === 11, todosConceitos)
+  const manual = await chamar(agToken, 'ver_manual')
+  const mz = manual.dados?.resultado
+  confere('ver_manual traz método, conceitos, roteiros, situações e o app', !manual.erro && mz?.metodo?.length > 5 && Object.keys(mz?.conceitos || {}).length === 11 && Object.keys(mz?.roteiros || {}).length === 4 && mz?.situacoes?.length > 8 && mz?.app?.lugares?.length === 4, manual)
+  confere('ver_manual dá o endereço das telas', /^http.*\/mapa$/.test(mz?.app?.lugares?.[1]?.endereco || ''), mz?.app?.lugares)
   confere('MCP: ver_guia está entre as ferramentas', tools.some((x) => x.name === 'ver_guia'))
   const propoe = await chamar(agToken, 'criar_vontade', { titulo: 'Vontade proposta pelo agente', contexto: 'vida' })
   confere('agente que só propõe: a escolha fica pendente', !propoe.erro && propoe.dados?.pendente === true && propoe.dados?.proposta?.status === 'pendente', propoe)

@@ -63,6 +63,7 @@ A ferramenta `ver_guia` entrega ao agente o método em poucas linhas e como cond
 
 - `ver_roteiro` diz ao agente como conduzir quatro momentos, já com a situação da pessoa: o primeiro uso (começa por um resultado real e sobe a escada aos poucos), a manhã, a noite e a revisão da semana.
 - `explicar` devolve cada conceito do método em poucas linhas: o que é, a pergunta de teste, um exemplo, o erro comum e exemplos da própria pessoa. O agente ensina quando a pessoa precisa, nunca em aula.
+- `ver_manual` entrega tudo de uma vez: método, conceitos, roteiros, o que fazer em cada situação comum e o app tela por tela, com os endereços. O agente lê uma vez e guarda na memória. Na tela Agentes de IA há a mensagem pronta para pedir isso a ele.
 - `ver_guia` diz onde a pessoa está no começo do método (`comeco`), para o agente saber o próximo degrau.
 - Em **Hoje**, uma linha mostra a última coisa que o agente fez no dia, com Desfazer e o caminho para o Histórico.
 

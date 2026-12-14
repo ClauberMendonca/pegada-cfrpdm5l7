@@ -753,6 +753,16 @@ async function main() {
     return { erro: !!j.error || !!j.result?.isError, dados: j.result?.structuredContent, texto: j.result?.content?.[0]?.text }
   }
   confere('agente padrão não tem decidir_proposta nem excluir', !tools.some((x) => x.name === 'decidir_proposta' || x.name === 'excluir'), tools.map((x) => x.name))
+  const manha = await chamar(agToken, 'ver_roteiro', { momento: 'manha' })
+  confere('ver_roteiro da manhã traz os passos e o dia', !manha.erro && manha.dados?.resultado?.passos?.length >= 3 && !!manha.dados?.resultado?.dia?.data && manha.dados?.resultado?.comeco?.tem?.resultados === true, manha)
+  const noite = await chamar(agToken, 'ver_roteiro', { momento: 'noite' })
+  confere('ver_roteiro da noite traz o que foi feito hoje', !noite.erro && Array.isArray(noite.dados?.resultado?.feitos_hoje), noite)
+  const primeiro = await chamar(agToken, 'ver_roteiro', { momento: 'primeiro_uso' })
+  confere('ver_roteiro do primeiro uso diz onde a pessoa está', !primeiro.erro && typeof primeiro.dados?.resultado?.comeco?.completo === 'boolean', primeiro)
+  const ensina = await chamar(agToken, 'explicar', { conceito: 'resultado' })
+  confere('explicar devolve o conceito com exemplos da própria pessoa', !ensina.erro && !!ensina.dados?.resultado?.o_que_e && ensina.dados?.resultado?.da_pessoa?.length > 0, ensina)
+  const todosConceitos = await chamar(agToken, 'explicar', {})
+  confere('explicar sem conceito lista todos', !todosConceitos.erro && todosConceitos.dados?.resultado?.conceitos?.length === 11, todosConceitos)
   confere('MCP: ver_guia está entre as ferramentas', tools.some((x) => x.name === 'ver_guia'))
   const propoe = await chamar(agToken, 'criar_vontade', { titulo: 'Vontade proposta pelo agente', contexto: 'vida' })
   confere('agente que só propõe: a escolha fica pendente', !propoe.erro && propoe.dados?.pendente === true && propoe.dados?.proposta?.status === 'pendente', propoe)

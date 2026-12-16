@@ -408,8 +408,10 @@ function pegadaRota(e) {
           avancos.push(lista[i])
         }
     }
-    if (elemento === 'vontade')
+    if (elemento === 'vontade') {
       projetos = todos(app, 'projects', 'user_id = {:u} && wish_id = {:id}', { u: userId, id: id })
+      juntaAvancos(todos(app, 'actions', 'user_id = {:u} && wish_id = {:id}', { u: userId, id: id }))
+    }
     if (elemento === 'responsabilidade') {
       projetos = todos(app, 'projects', 'user_id = {:u} && responsibility_id = {:id}', { u: userId, id: id })
       juntaAvancos(todos(app, 'actions', 'user_id = {:u} && responsibility_id = {:id}', { u: userId, id: id }))
@@ -528,6 +530,7 @@ function pegadaRota(e) {
     var strategy = get('strategies', action.getString('strategy_id'))
     var directResp =
       action.getString('user_id') === viewer ? get('responsibilities', action.getString('responsibility_id')) : null
+    var directWish = action.getString('user_id') === viewer ? get('wishes', action.getString('wish_id')) : null
     // De onde o resultado nasce é de cada um: quem participa de um resultado
     // de outra pessoa vê o SEU porquê, nunca o do dono.
     var origem = result
@@ -537,17 +540,19 @@ function pegadaRota(e) {
       origem = cache[vk]
     }
     var resp = result ? (origem ? get('responsibilities', origem.getString('responsibility_id')) : null) : directResp
-    var wish = result && origem ? get('wishes', origem.getString('wish_id')) : null
+    var wish = result ? (origem ? get('wishes', origem.getString('wish_id')) : null) : directWish
     var parts = ['Faço "' + title + '"']
     if (strategy) parts.push('pela estratégia "' + strategy.getString('title') + '"')
     if (result) {
       parts.push('para alcançar "' + result.getString('title') + '"')
       if (wish) parts.push('realizando a vontade "' + wish.getString('title') + '"')
       else if (resp) parts.push('sustentando "' + resp.getString('title') + '"')
+    } else if (wish) {
+      parts.push('para realizar a vontade "' + wish.getString('title') + '"')
     } else if (resp) {
       parts.push('para sustentar "' + resp.getString('title') + '"')
     }
-    var semFio = !result && !resp
+    var semFio = !result && !resp && !wish
     if (!semFio && purpose) {
       var p = purpose.replace(/[.\s]+$/, '')
       parts.push('porque ' + p.charAt(0).toLowerCase() + p.slice(1))
@@ -690,6 +695,10 @@ function pegadaRota(e) {
       : current
         ? current.getString('responsibility_id')
         : ''
+    var wishId = has(input, 'vontade_id') ? str(input.vontade_id) : current ? current.getString('wish_id') : ''
+    // Uma origem só: escolher uma solta a outra, a não ser que venham as duas.
+    if (has(input, 'vontade_id') && wishId && !has(input, 'responsabilidade_id')) respId = ''
+    if (has(input, 'responsabilidade_id') && respId && !has(input, 'vontade_id')) wishId = ''
 
     var strategy = null
     if (strategyId) {
@@ -716,10 +725,18 @@ function pegadaRota(e) {
     if (projectId) {
       result = findResultado(app, projectId, userId, 'Resultado')
       context = result.getString('context')
-      respId = '' // a responsabilidade é herdada do resultado
+      respId = '' // a responsabilidade ou a vontade é herdada do resultado
+      wishId = ''
+    } else if (respId && wishId) {
+      throw rule('ORIGEM_UNICA', 'Um avanço sem resultado se liga a uma Vontade ou a uma Responsabilidade, não às duas.')
     } else if (respId) {
       var resp = findOwned(app, 'responsibilities', respId, userId, 'Responsabilidade')
       context = resp.getString('context')
+    } else if (wishId) {
+      var wish = findOwned(app, 'wishes', wishId, userId, 'Vontade')
+      if (wish.getString('status') !== 'ativa' && (!current || current.getString('wish_id') !== wishId))
+        throw rule('VONTADE_ARQUIVADA', 'Só é possível ligar a uma vontade ativa.')
+      context = wish.getString('context')
     }
     if (!context) {
       var c = str(input.contexto)
@@ -730,6 +747,7 @@ function pegadaRota(e) {
       project_id: projectId,
       strategy_id: projectId ? strategyId : '',
       responsibility_id: respId,
+      wish_id: wishId,
       context: context,
     }
   }
@@ -810,7 +828,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o mapa do sentido',
       description:
-        'Devolve a estrutura inteira: Propósito, Vontades ativas, Responsabilidades ativas (com os avanços e rotinas que as sustentam), Resultados (ativos e futuros) com suas Estratégias e avanços abertos, e os avanços livres. Use para entender onde encaixar algo novo.',
+        'Devolve a estrutura inteira: Propósito, Vontades ativas (com os avanços ligados direto a elas), Responsabilidades ativas (com os avanços e rotinas que as sustentam), Resultados (ativos e futuros) com suas Estratégias e avanços abertos, e os avanços livres. Use para entender onde encaixar algo novo.',
       schema: { type: 'object', properties: {} },
       run: function (ctx) {
         var app = ctx.app
@@ -870,7 +888,7 @@ function pegadaRota(e) {
         for (var i = 0; i < openActions.length; i++) {
           var pid = openActions[i].getString('project_id')
           if (pid) countBy[pid] = (countBy[pid] || 0) + 1
-          else if (!openActions[i].getString('responsibility_id')) semFio++
+          else if (!openActions[i].getString('responsibility_id') && !openActions[i].getString('wish_id')) semFio++
         }
         // Progresso de cada resultado e os avanços abertos de cada estratégia.
         var doneActions = app
@@ -888,6 +906,7 @@ function pegadaRota(e) {
         // Avanços sem resultado: os que sustentam uma responsabilidade (rotinas
         // e avulsos) e os livres, que não têm ligação nenhuma e são legítimos.
         var openByResp = {}
+        var openByWish = {}
         var openFree = []
         for (var o = 0; o < openActions.length; o++) {
           var oa = openActions[o]
@@ -914,6 +933,8 @@ function pegadaRota(e) {
           if (sid) (openByStrategy[sid] = openByStrategy[sid] || []).push(item)
           else if (opid) (openLoose[opid] = openLoose[opid] || []).push(item)
           else if (orid) (openByResp[orid] = openByResp[orid] || []).push(item)
+          else if (oa.getString('wish_id'))
+            (openByWish[oa.getString('wish_id')] = openByWish[oa.getString('wish_id')] || []).push(item)
           else openFree.push(item)
         }
         var resultsOut = results.map(function (r) {
@@ -953,7 +974,7 @@ function pegadaRota(e) {
               titulo: r.getString('title'),
               contexto: r.getString('context'),
               descricao: r.getString('description'),
-              avancos: [],
+              avancos: openByWish[r.id] || [],
             }
           }),
           resultados: resultsOut,
@@ -1196,13 +1217,14 @@ function pegadaRota(e) {
       write: false,
       title: 'Listar avanços',
       description:
-        'Lista avanços com o seu fio. Filtre por resultado, estratégia, responsabilidade, tipo, situação, ou use sem_fio=true para achar avanços que ainda não estão ligados a nenhum resultado ou responsabilidade.',
+        'Lista avanços com o seu fio. Filtre por resultado, estratégia, responsabilidade, vontade, tipo, situação, ou use sem_fio=true para achar avanços que ainda não estão ligados a nenhum resultado, responsabilidade ou vontade.',
       schema: {
         type: 'object',
         properties: {
           resultado_id: S_ID,
           estrategia_id: S_ID,
           responsabilidade_id: S_ID,
+          vontade_id: S_ID,
           tipo: { type: 'string', enum: KINDS },
           situacao: {
             type: 'string',
@@ -1244,11 +1266,15 @@ function pegadaRota(e) {
           f.push('responsibility_id = {:r}')
           p.r = str(input.responsabilidade_id)
         }
+        if (str(input.vontade_id)) {
+          f.push('wish_id = {:w}')
+          p.w = str(input.vontade_id)
+        }
         if (str(input.tipo)) {
           f.push(str(input.tipo) === 'acao' ? "(kind = 'acao' || kind = '')" : 'kind = {:k}')
           p.k = str(input.tipo)
         }
-        if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = ''")
+        if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = '' && wish_id = ''")
         var list = ctx.app.findRecordsByFilter(
           'actions',
           f.join(' && '),
@@ -1479,7 +1505,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Criar avanço',
       description:
-        'Cria um avanço de um dos seis tipos (acao, compromisso, estudo, reflexao, ideia, espera). Ligue-o a uma estratégia, a um resultado ou, nas rotinas, a uma responsabilidade, para que ele carregue o porquê. Sem ligação ele fica livre. Espera exige "aguardando" (de quem ou o quê).',
+        'Cria um avanço de um dos seis tipos (acao, compromisso, estudo, reflexao, ideia, espera). Ligue-o a uma estratégia, a um resultado ou, sem resultado, direto a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. Espera exige "aguardando" (de quem ou o quê).',
       schema: {
         type: 'object',
         required: ['titulo', 'tipo'],
@@ -1491,6 +1517,10 @@ function pegadaRota(e) {
           responsabilidade_id: {
             type: 'string',
             description: 'só para avanço sem resultado (rotina de sustentação)',
+          },
+          vontade_id: {
+            type: 'string',
+            description: 'só para avanço sem resultado: a Vontade que ele realiza (ou responsabilidade_id; nunca as duas)',
           },
           contexto: S_CTX,
           descricao: { type: 'string', maxLength: 5000 },
@@ -1547,6 +1577,7 @@ function pegadaRota(e) {
           project_id: links.project_id,
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
+          wish_id: links.wish_id || undefined,
           description: str(input.descricao) || undefined,
           deadline: str(input.prazo) || undefined,
           planned_date: plannedDate || undefined,
@@ -1648,7 +1679,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Ligar avanço (dar o fio)',
       description:
-        "Liga um avanço a uma estratégia, a um resultado ou, para rotinas sem resultado, a uma responsabilidade. Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela.",
+        "Liga um avanço a uma estratégia, a um resultado ou, sem resultado, direto a uma responsabilidade ou a uma vontade (uma das duas; escolher uma solta a outra). Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela.",
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -1657,6 +1688,7 @@ function pegadaRota(e) {
           resultado_id: S_ID,
           estrategia_id: S_ID,
           responsabilidade_id: S_ID,
+          vontade_id: S_ID,
         },
       },
       run: function (ctx, input) {
@@ -1674,6 +1706,7 @@ function pegadaRota(e) {
           project_id: links.project_id,
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
+          wish_id: links.wish_id,
           context: links.context,
         })
         var fio = fioOf(ctx.app, a, purposeOf(ctx.app, ctx.userId))
@@ -2544,6 +2577,7 @@ function pegadaRota(e) {
       project_id: ['projects', false],
       strategy_id: ['strategies', false],
       responsibility_id: ['responsibilities', false],
+      wish_id: ['wishes', false],
     },
     progress_logs: { project_id: ['projects', false], action_id: ['actions', false] },
     time_entries: { project_id: ['projects', false], action_id: ['actions', false] },

@@ -609,6 +609,44 @@ async function main() {
   confere('resultado fica com uma origem só', (mapa3.json?.resultado?.resultados || []).find((r) => r.id === rvId)?.vontade_id === null, mapa3)
   const volta = await op('editar_resultado', { resultado_id: rvId, vontade_id: vontId })
   confere('religar a uma vontade', volta.status === 200, volta)
+  // --- Avanço sem resultado ligado direto a uma vontade ---
+  const avD = await op('criar_avanco', { titulo: 'Tocar dez minutos', tipo: 'acao', vontade_id: vontId })
+  const avDId = avD.json?.resultado?.avanco_id
+  confere(
+    'avanço sem resultado se liga direto a uma vontade',
+    avD.status === 200 && avD.json?.resultado?.fio?.apoio === 'vontade' && /para realizar a vontade/.test(avD.json?.resultado?.fio?.frase || '') && avD.json?.resultado?.fio?.sem_fio === false,
+    avD,
+  )
+  const avDReg = await http('GET', '/api/collections/actions/records/' + avDId, { token: t })
+  confere('o avanço guarda a vontade e herda o contexto dela', avDReg.json?.wish_id === vontId && avDReg.json?.context === 'vida', avDReg)
+  const mapaD = await op('ver_mapa')
+  confere(
+    'mapa traz o avanço embaixo da vontade, e não entre os livres',
+    (mapaD.json?.resultado?.vontades || []).find((v) => v.id === vontId)?.avancos?.some((a) => a.id === avDId) &&
+      !(mapaD.json?.resultado?.avancos_livres || []).some((a) => a.id === avDId),
+    mapaD,
+  )
+  const listaD = await op('listar_avancos', { vontade_id: vontId })
+  confere('listar avanços por vontade', JSON.stringify(listaD.json).includes(avDId), listaD)
+  const semFioD = await op('listar_avancos', { sem_fio: true })
+  confere('avanço de vontade não conta como sem fio', !JSON.stringify(semFioD.json).includes(avDId), semFioD)
+  const respD = await op('criar_responsabilidade', { titulo: 'Cuidar da casa', contexto: 'vida' })
+  const respDId = acharId(respD.json?.resultado)
+  const duplaD = await op('criar_avanco', { titulo: 'Origem dupla', tipo: 'acao', vontade_id: vontId, responsabilidade_id: respDId })
+  confere('avanço não se liga a vontade e responsabilidade ao mesmo tempo', duplaD.status >= 400, duplaD)
+  const trocaD = await op('ligar_avanco', { avanco_id: avDId, responsabilidade_id: respDId })
+  const trocaReg = await http('GET', '/api/collections/actions/records/' + avDId, { token: t })
+  confere('ligar a uma responsabilidade solta a vontade', trocaD.status === 200 && trocaReg.json?.responsibility_id === respDId && trocaReg.json?.wish_id === '', trocaReg)
+  const voltaD = await op('ligar_avanco', { avanco_id: avDId, vontade_id: vontId })
+  const voltaReg = await http('GET', '/api/collections/actions/records/' + avDId, { token: t })
+  confere('ligar a uma vontade solta a responsabilidade', voltaD.status === 200 && voltaReg.json?.wish_id === vontId && voltaReg.json?.responsibility_id === '', voltaReg)
+  const paraRes = await op('ligar_avanco', { avanco_id: avDId, resultado_id: livreId })
+  const paraResReg = await http('GET', '/api/collections/actions/records/' + avDId, { token: t })
+  confere('ligar a um resultado solta a vontade direta', paraRes.status === 200 && paraResReg.json?.wish_id === '' && paraResReg.json?.project_id === livreId, paraResReg)
+  const soltaD = await op('ligar_avanco', { avanco_id: avDId, resultado_id: '', vontade_id: vontId })
+  confere('sair do resultado e voltar para a vontade', soltaD.status === 200 && soltaD.json?.resultado?.fio?.apoio === 'vontade', soltaD)
+  const desligaD = await op('ligar_avanco', { avanco_id: avDId, vontade_id: '' })
+  confere('desligar da vontade deixa o avanço livre', desligaD.status === 200 && desligaD.json?.resultado?.fio?.sem_fio === true, desligaD)
   // Excluir manda para a Lixeira, com o que está embaixo. De lá, restaura ou apaga de vez.
   const vx = await op('criar_vontade', { titulo: 'Vontade para excluir', contexto: 'vida' })
   const vxId = vx.json?.resultado?.vontade_id

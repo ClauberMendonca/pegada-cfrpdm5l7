@@ -20,11 +20,13 @@ import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Responsibility, EntityContext } from '@/types/execution'
+import { Responsibility, EntityContext, Wish } from '@/types/execution'
 import { responsibilityService } from '@/services/responsibilityService'
 import { currentOwnerSnapshot, isSameOwner } from '@/lib/ownerScope'
 
@@ -174,7 +176,18 @@ interface ResponsibilitySelectProps {
    * contexto do formulário ao da responsabilidade escolhida.
    */
   anyContext?: boolean
+  /**
+   * Avanço sem resultado: a mesma lista também oferece as Vontades. Quando
+   * presente, a escolha é uma só (Responsabilidade OU Vontade): escolher uma
+   * limpa a outra. `wishValue` é o ID da Vontade escolhida ('' = nenhuma).
+   */
+  wishes?: Wish[]
+  wishValue?: string
+  onWishChange?: (nextId: string) => void
 }
+
+/** Prefixo interno do Select para distinguir Vontade de Responsabilidade. */
+const WISH = 'vontade:'
 
 export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
   id,
@@ -184,7 +197,26 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
   options,
   disabled,
   anyContext = false,
+  wishes,
+  wishValue = '',
+  onWishChange,
 }) => {
+  const comVontades = Boolean(wishes && onWishChange)
+  const wishOptions = comVontades
+    ? (wishes ?? []).filter((w) => w.status === 'ativa' && w.context === context)
+    : []
+  const knownWish = wishValue ? ((wishes ?? []).find((w) => w.id === wishValue) ?? null) : null
+  const wishAmongOptions = wishOptions.some((w) => w.id === wishValue)
+  const wishContextMismatch = Boolean(knownWish && knownWish.context !== context)
+  const escolher = (v: string) => {
+    if (v.startsWith(WISH)) {
+      onWishChange?.(v.slice(WISH.length))
+      if (value) onChange('')
+      return
+    }
+    onChange(v === 'none' ? '' : v)
+    if (comVontades && wishValue) onWishChange?.('')
+  }
   const activeOptions = anyContext
     ? options.list.filter((r) => r.status === 'ativa')
     : activeResponsibilityOptions(options.list, context)
@@ -206,13 +238,13 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs uppercase tracking-wider text-muted-foreground">
-        Responsabilidade (opcional)
+        {comVontades ? 'Responsabilidade ou Vontade (opcional)' : 'Responsabilidade (opcional)'}
       </Label>
       {/* "none" é sentinel INTERNO do Select — nunca vai ao banco ('' é o valor
          de ausência/remoção; ID nativo é o de vínculo). */}
       <Select
-        value={value || 'none'}
-        onValueChange={(v) => onChange(v === 'none' ? '' : v)}
+        value={comVontades && wishValue ? WISH + wishValue : value || 'none'}
+        onValueChange={escolher}
         disabled={disabled}
       >
         <SelectTrigger id={id} className="min-h-11 w-full">
@@ -222,11 +254,51 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
           <SelectItem value="none" className="min-h-11">
             Nenhuma
           </SelectItem>
-          {activeOptions.map((r) => (
-            <SelectItem key={r.id} value={r.id} className="min-h-11">
-              {anyContext ? `${r.title} · ${contextLabel(r.context as EntityContext)}` : r.title}
+          {comVontades ? (
+            <>
+              {activeOptions.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel className="text-xs uppercase tracking-wider text-muted-foreground">
+                    Responsabilidades
+                  </SelectLabel>
+                  {activeOptions.map((r) => (
+                    <SelectItem key={r.id} value={r.id} className="min-h-11">
+                      {r.title}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+              {wishOptions.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel className="text-xs uppercase tracking-wider text-muted-foreground">
+                    Vontades
+                  </SelectLabel>
+                  {wishOptions.map((w) => (
+                    <SelectItem key={w.id} value={WISH + w.id} className="min-h-11">
+                      {w.title}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+            </>
+          ) : (
+            activeOptions.map((r) => (
+              <SelectItem key={r.id} value={r.id} className="min-h-11">
+                {anyContext ? `${r.title} · ${contextLabel(r.context as EntityContext)}` : r.title}
+              </SelectItem>
+            ))
+          )}
+          {/* Vontade atual fora das opções novas (arquivada, de outro contexto
+             ou lista ainda não carregada): legível e mantível. */}
+          {comVontades && wishValue && !wishAmongOptions && (
+            <SelectItem value={WISH + wishValue} className="min-h-11">
+              {!knownWish
+                ? 'Vontade atual (vínculo preservado)'
+                : knownWish.status === 'arquivada'
+                  ? `${knownWish.title} (arquivada — vínculo atual)`
+                  : `${knownWish.title} (vínculo atual — ${contextLabel(knownWish.context)})`}
             </SelectItem>
-          ))}
+          )}
           {/* Vínculo atual fora das opções novas (arquivada/fora do contexto):
              legível e mantível, mas não é opção nova para outros registros. */}
           {value && known && !valueAmongActive && (
@@ -251,8 +323,16 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
         </SelectContent>
       </Select>
       <span className="text-[11px] text-muted-foreground block">
-        Grupos são criados no módulo Responsabilidades (sem sair deste formulário).
+        {comVontades
+          ? 'O avanço sem resultado pode sustentar uma responsabilidade ou realizar uma vontade. Sem nenhuma, fica livre.'
+          : 'Grupos são criados no módulo Responsabilidades (sem sair deste formulário).'}
       </span>
+      {wishContextMismatch && knownWish?.status === 'ativa' && (
+        <p role="alert" className="text-xs font-medium text-pegada-warning">
+          A vontade selecionada é de {contextLabel(knownWish.context)}, mas o contexto aqui é{' '}
+          {contextLabel(context)}. Escolha “Nenhuma” ou outra compatível antes de salvar.
+        </p>
+      )}
       {options.error && (
         <div
           role="alert"

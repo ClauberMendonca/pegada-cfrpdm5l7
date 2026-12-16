@@ -151,6 +151,8 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
             resultado_id: onde?.estrategiaId ? undefined : onde?.resultadoId,
             responsabilidade_id:
               onde?.estrategiaId || onde?.resultadoId ? undefined : onde?.responsabilidadeId,
+            vontade_id:
+              onde?.estrategiaId || onde?.resultadoId || onde?.responsabilidadeId ? undefined : onde?.vontadeId,
             contexto: contextoFinal,
           },
           opcoes,

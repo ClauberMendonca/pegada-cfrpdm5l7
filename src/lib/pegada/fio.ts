@@ -13,8 +13,8 @@ export function fioDoAvanco(a: ActionItem, proposito?: string): Fio {
   const result = a.expand?.project_id
   const strategy = a.expand?.strategy_id
   const resp = result ? result.expand?.responsibility_id : a.expand?.responsibility_id
-  const wish = result?.expand?.wish_id
-  const semFio = !result && !resp && !a.project_id && !a.responsibility_id
+  const wish = result ? result.expand?.wish_id : a.expand?.wish_id
+  const semFio = !result && !resp && !wish && !a.project_id && !a.responsibility_id && !a.wish_id
   if (semFio) return { frase: '', semFio: true, apoio: 'livre' }
   const parts = [`Faço “${a.title}”`]
   if (strategy) parts.push(`pela estratégia “${strategy.title}”`)
@@ -22,6 +22,8 @@ export function fioDoAvanco(a: ActionItem, proposito?: string): Fio {
     parts.push(`para alcançar “${result.title}”`)
     if (wish) parts.push(`realizando a vontade “${wish.title}”`)
     else if (resp) parts.push(`sustentando “${resp.title}”`)
+  } else if (wish) {
+    parts.push(`para realizar a vontade “${wish.title}”`)
   } else if (resp) {
     parts.push(`para sustentar “${resp.title}”`)
   }

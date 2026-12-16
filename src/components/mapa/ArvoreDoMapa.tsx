@@ -68,6 +68,7 @@ interface MapaVontade {
   id: string
   titulo: string
   contexto: string
+  avancos?: MapaAvanco[]
 }
 export interface Mapa {
   proposito: string
@@ -673,7 +674,7 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
           titulo: v.titulo,
           to: fichaDaVontade(v.id),
           tom: 'forte' as const,
-          filhos: agora(v.resultados),
+          filhos: [...agora(v.resultados), ...(v.avancos ?? []).map(noAvanco)],
         })),
       },
       {
@@ -809,8 +810,9 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
                 {c.aberto(id, true) && (
                   <div className="ml-2.5 flex flex-col gap-1 border-l-2 border-border pl-4">
                     <Resultados itens={v.resultados} grupo={v.id} c={c} />
+                    <Avancos itens={v.avancos ?? []} c={c} />
                     <AdicionarNoLugar
-                      tipos={['resultado']}
+                      tipos={['resultado', 'avanco']}
                       onde={{ vontadeId: v.id }}
                       contexto={v.contexto === 'vida' ? 'vida' : 'trabalho'}
                       em={v.titulo}

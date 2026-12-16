@@ -112,7 +112,7 @@ export function FichaAvancoPage() {
   const responsabilidade = resultado
     ? (resultado.expand?.responsibility_id ?? null)
     : (avanco.expand?.responsibility_id ?? null)
-  const vontade = resultado?.expand?.wish_id ?? null
+  const vontade = resultado ? (resultado.expand?.wish_id ?? null) : (avanco.expand?.wish_id ?? null)
   const fioLocal = fioDoAvanco(avanco, user?.life_purpose)
   // No resultado de outra pessoa, o porquê é o de quem vê: vem do servidor.
   const emResultadoAlheio = Boolean(resultado && user && resultado.user_id !== user.id)

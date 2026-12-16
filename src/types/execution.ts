@@ -168,6 +168,12 @@ export interface ActionItem {
   // vínculo direto automaticamente ao sair de Resultado. Mesmo nome técnico do
   // campo de projects, sentido definido por este contrato.
   responsibility_id?: string
+  /**
+   * A Vontade que o avanço SEM resultado realiza, direto. Mesma regra do
+   * vínculo direto de responsabilidade: só no avanço sem resultado, e nunca
+   * junto com responsibility_id.
+   */
+  wish_id?: string
   // FATIA 4A — Estratégia OPCIONAL (0..1) do MESMO Resultado do Avanço.
   // Avanço SEM project_id: strategy_id DEVE ser vazio (Estratégia pertence a
   // um Resultado-pai — mesmo com Responsabilidade direta). Vínculo NOVO exige
@@ -215,6 +221,7 @@ export interface ActionItem {
   expand?: {
     project_id?: Project
     responsibility_id?: Responsibility
+    wish_id?: Wish
     strategy_id?: Strategy
   }
 }

@@ -38,7 +38,8 @@ import { useToast } from '@/hooks/use-toast'
 import { calendarDayOrNull } from '@/lib/datetime'
 import { StrategySelect } from '@/components/StrategySelect'
 import { StrategyModal } from '@/components/StrategyModal'
-import { Strategy } from '@/types/execution'
+import { Strategy, Wish } from '@/types/execution'
+import { wishService } from '@/services/wishService'
 import { useProjectStrategies } from '@/hooks/use-project-strategies'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import {
@@ -147,6 +148,22 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   const [persistedProjectId, setPersistedProjectId] = useState('')
   const [persistedResponsibilityId, setPersistedResponsibilityId] = useState('')
   const responsibilityOptions: ResponsibilityOptionsState = useResponsibilityOptions(isOpen)
+  // Vínculo DIRETO com uma Vontade (avanço sem resultado): mesma regra do
+  // vínculo com a responsabilidade, e nunca os dois juntos.
+  const [directWishId, setDirectWishId] = useState('')
+  const [persistedWishId, setPersistedWishId] = useState('')
+  const [wishes, setWishes] = useState<Wish[]>([])
+  useEffect(() => {
+    if (!isOpen) return
+    let vivo = true
+    wishService
+      .list()
+      .then((l) => vivo && setWishes(l))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [isOpen])
   // FATIA 4B2 — Estratégia: escolha em memória; modo PERSISTIDO da abertura
   // (comparação/avisos nunca usam escolha provisória). '' = Nenhuma.
   const [strategyId, setStrategyId] = useState('')
@@ -201,6 +218,8 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         setPersistedProjectId(actionToEdit.project_id || '')
         setPersistedResponsibilityId(actionToEdit.responsibility_id || '')
         setDirectResponsibilityId(actionToEdit.responsibility_id || '')
+        setPersistedWishId(actionToEdit.wish_id || '')
+        setDirectWishId(actionToEdit.wish_id || '')
         // FATIA 4B2 — edição começa no vínculo PERSISTIDO (nunca inferido).
         setStrategyId(actionToEdit.strategy_id || '')
         setPersistedStrategyId(actionToEdit.strategy_id || '')
@@ -220,6 +239,8 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         setPersistedProjectId('')
         setPersistedResponsibilityId('')
         setDirectResponsibilityId('')
+        setPersistedWishId('')
+        setDirectWishId('')
         setTitle('')
         setContext(defaultContext)
         setProjectId(defaultProjectId || '')
@@ -516,6 +537,29 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         }
       }
 
+      // Vontade escolhida: mesma coerência de contexto e de estado.
+      if (!projectId && directWishId && knownWish) {
+        if (knownWish.context !== context) {
+          toast({
+            variant: 'destructive',
+            title: 'Avanço não salvo',
+            description: `A vontade escolhida é de contexto ${
+              knownWish.context === 'trabalho' ? 'Trabalho' : 'Vida'
+            }, mas o avanço é de ${context === 'trabalho' ? 'Trabalho' : 'Vida'}. Ajuste o contexto ou escolha “Nenhuma” antes de salvar.`,
+          })
+          return
+        }
+        if (knownWish.status !== 'ativa' && directWishId !== persistedWishId) {
+          toast({
+            variant: 'destructive',
+            title: 'Avanço não salvo',
+            description:
+              'A vontade escolhida não está ativa. Escolha “Nenhuma” ou outra ativa antes de salvar um vínculo novo.',
+          })
+          return
+        }
+      }
+
       // FATIA 4B2 — ESTRATÉGIA antes de persistir: escolha incompatível com o
       // pai (grupo de outro Resultado ou vínculo pendente de decisão ao sair
       // do pai) NÃO envia — exige Nenhuma ou ativa do Resultado do formulário
@@ -547,6 +591,12 @@ export const ActionModal: React.FC<ActionModalProps> = ({
           : actionToEdit && directResponsibilityId === persistedResponsibilityId
             ? undefined // edição solto sem mudança de vínculo: OMITIR (mantém)
             : directResponsibilityId, // ID novo ou '' explícito de remoção
+        // Vontade direta: mesmo contrato ('' com resultado; omitir se não mudou).
+        wish_id: projectId
+          ? ''
+          : actionToEdit && directWishId === persistedWishId
+            ? undefined
+            : directWishId,
         status,
         // FATIA P1C — dia-calendário puro: aceita só 'YYYY-MM-DD'; vazio/parcial
         // NÃO cria prazo (sem parse de fuso que desloque o dia).
@@ -653,17 +703,22 @@ export const ActionModal: React.FC<ActionModalProps> = ({
     ? (responsibilityOptions.list.find((r) => r.id === directResponsibilityId) ?? null)
     : null
 
+  const knownWish = directWishId ? (wishes.find((w) => w.id === directWishId) ?? null) : null
+
   // FATIA 3C1 — transição solto -> Resultado: aviso só quando o avanço era
   // ORIGINALMENTE solto com vínculo direto PERSISTIDO na abertura (não escolha
   // provisória em memória — experimentar pai e voltar não dispara aviso).
   // Nunca fabrica "Nenhuma": sem nome disponível, aviso é genérico honesto.
-  const losingDirectLink = Boolean(projectId) && Boolean(persistedResponsibilityId)
+  const losingDirectLink =
+    Boolean(projectId) && (Boolean(persistedResponsibilityId) || Boolean(persistedWishId))
 
   // FATIA 3C1 — nome/referência original persistido se disponível (novo uso de
   // dados JÁ lidos — sem nova leitura e sem nova fonte).
   const persistedDirectName = persistedResponsibilityId
     ? (responsibilityOptions.list.find((r) => r.id === persistedResponsibilityId)?.title ?? null)
-    : null
+    : persistedWishId
+      ? (wishes.find((w) => w.id === persistedWishId)?.title ?? null)
+      : null
 
   // FATIA 4B2 — ESTRATÉGIA por transição de pai (experimentar pai não persiste):
   // - solto -> Resultado: Nenhuma (nunca herda);
@@ -1197,14 +1252,21 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               context={context}
               options={responsibilityOptions}
               disabled={isSaving}
+              wishes={wishes}
+              wishValue={directWishId}
+              onWishChange={setDirectWishId}
             />
           )}
           {projectId && (
             <p id={ids.inheritedResponsibility} className="text-sm text-muted-foreground">
               <span className="font-medium text-foreground">
-                Responsabilidade herdada do resultado:
+                {currentParent?.wish_id ? 'Vontade herdada do resultado:' : 'Responsabilidade herdada do resultado:'}
               </span>{' '}
-              {inheritedRef.status === 'none' ? (
+              {currentParent?.wish_id ? (
+                (wishes.find((w) => w.id === currentParent.wish_id)?.title ?? (
+                  <span className="italic">carregando…</span>
+                ))
+              ) : inheritedRef.status === 'none' ? (
                 <span className="italic">Nenhuma</span>
               ) : inheritedRef.status === 'ready' ? (
                 <>
@@ -1282,8 +1344,10 @@ export const ActionModal: React.FC<ActionModalProps> = ({
                 Ao salvar, o vínculo direto com{' '}
                 {persistedDirectName
                   ? `“${persistedDirectName}”`
-                  : 'a responsabilidade atual (indisponível)'}{' '}
-                será removido. Este avanço seguirá a Responsabilidade do resultado escolhido.
+                  : persistedWishId
+                    ? 'a vontade atual'
+                    : 'a responsabilidade atual (indisponível)'}{' '}
+                será removido. Este avanço seguirá a origem do resultado escolhido.
               </p>
             )}
 

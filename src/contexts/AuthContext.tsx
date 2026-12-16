@@ -42,16 +42,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     })
 
     if (pb.authStore.isValid && pb.authStore.model) {
-      // Re-fetch fresh user record to ensure timezone is up to date
+      // Renova a sessão a cada abertura do app: traz o perfil fresco (fuso em
+      // dia) e um token novo, para quem usa o app não cair no vencimento de
+      // 30 dias. O authStore guarda o resultado e o onChange acima aplica.
       const sessionId = pb.authStore.model.id
       pb.collection('users')
-        .getOne(sessionId)
-        .then((fresh) => {
-          // Sessão pode ter mudado durante o request — não aplicar dono antigo.
-          if (pb.authStore.isValid && pb.authStore.model?.id === sessionId) {
-            setUser(mapUserProfile(fresh))
-          }
-        })
+        .authRefresh()
         .catch((err) => {
           // O servidor não reconhece mais esta sessão (encerrada em outro
           // aparelho, conta desativada, chaves trocadas): sair daqui e pedir

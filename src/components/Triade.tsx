@@ -54,7 +54,7 @@ export function descreverAbaixo(a: Abaixo | null | undefined): string {
 }
 
 const ICONE =
-  'flex h-11 w-11 items-center justify-center rounded-full border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'flex h-11 w-11 items-center justify-center rounded-md border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 interface Props {
   elemento: Excluivel

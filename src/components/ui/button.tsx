@@ -11,14 +11,16 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground hover:bg-[var(--pegada-primary-hover)] active:bg-[var(--pegada-primary-pressed)]',
+          'bg-primary font-semibold text-primary-foreground hover:bg-[var(--pegada-primary-hover)] active:bg-[var(--pegada-primary-pressed)]',
+        // Confirma algo que não é a ação principal da tela (aceitar uma sugestão, por exemplo).
+        forte: 'bg-foreground font-semibold text-background hover:opacity-90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-[var(--pegada-destructive-hover)] active:bg-[var(--pegada-destructive-pressed)]',
         outline:
           'border border-input bg-card text-foreground hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-accent active:bg-secondary',
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline underline-offset-4 hover:decoration-2',
+        link: 'text-foreground underline underline-offset-4 hover:decoration-2',
       },
       size: {
         default: 'h-10 px-4 py-2',

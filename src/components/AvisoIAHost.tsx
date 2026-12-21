@@ -35,7 +35,7 @@ export function AvisoIAHost() {
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && fechar(false)}>
-      <DialogContent className="max-w-[min(480px,calc(100vw-16px))] rounded-[20px] bg-card text-foreground" data-aviso-ia>
+      <DialogContent className="max-w-[min(480px,calc(100vw-16px))] rounded-2xl bg-card text-foreground" data-aviso-ia>
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-foreground">Antes de usar a IA</DialogTitle>
           <DialogDescription className="sr-only">Aviso de privacidade da IA do Pegada</DialogDescription>
@@ -58,10 +58,10 @@ export function AvisoIAHost() {
           </p>
         </div>
         <div className="flex flex-col gap-2 pt-2">
-          <Button type="button" onClick={() => fechar(true)} className="h-[52px] rounded-full text-[17px] font-semibold">
+          <Button type="button" onClick={() => fechar(true)} className="h-[52px] rounded-md text-[17px] font-semibold">
             Entendi, usar a IA
           </Button>
-          <Button type="button" variant="ghost" onClick={() => fechar(false)} className="h-11 rounded-full">
+          <Button type="button" variant="ghost" onClick={() => fechar(false)} className="h-11 rounded-md">
             Agora não
           </Button>
         </div>

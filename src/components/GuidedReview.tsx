@@ -245,7 +245,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
               aria-pressed={p.dias === dias}
               onClick={() => setDias(p.dias)}
               className={cn(
-                'h-11 rounded-full px-3.5 text-sm font-medium transition-colors',
+                'h-11 rounded-md px-3.5 text-sm font-medium transition-colors',
                 p.dias === dias
                   ? 'bg-foreground text-background'
                   : 'border border-input bg-card text-foreground hover:bg-secondary',
@@ -255,7 +255,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
             </button>
           ))}
         </div>
-        <Button onClick={comecar} className="h-[52px] w-full rounded-full text-[17px] font-semibold">
+        <Button onClick={comecar} className="h-[52px] w-full rounded-md text-[17px] font-semibold">
           Começar a revisão
         </Button>
       </section>
@@ -283,7 +283,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                 type="button"
                 aria-label="Sair da revisão e continuar depois"
                 onClick={sair}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-secondary text-foreground"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -294,7 +294,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                 {PASSOS.map((p, i) => (
                   <div
                     key={p.nome}
-                    className={cn('h-1.5 flex-1 rounded-full', i <= passo ? 'bg-foreground' : 'bg-muted-foreground/25')}
+                    className={cn('h-1.5 flex-1 rounded-md', i <= passo ? 'bg-foreground' : 'bg-muted-foreground/25')}
                   />
                 ))}
               </div>
@@ -384,10 +384,10 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                         <div
                           role="img"
                           aria-label={`${atual.avancos_feitos} de ${atual.avancos_total} avanços concluídos`}
-                          className="h-2 flex-1 overflow-hidden rounded-full bg-muted-foreground/25"
+                          className="h-2 flex-1 overflow-hidden rounded-md bg-muted-foreground/25"
                         >
                           <div
-                            className="h-2 rounded-full bg-foreground"
+                            className="h-2 rounded-md bg-foreground"
                             style={{
                               width: `${atual.avancos_total ? Math.round((atual.avancos_feitos * 100) / atual.avancos_total) : 0}%`,
                             }}
@@ -467,7 +467,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                             Com {e.com.nome} · desde {e.desde.split('-').reverse().join('/')}
                           </p>
                         </div>
-                        <Button size="sm" variant="outline" asChild className="rounded-full">
+                        <Button size="sm" variant="outline" asChild className="rounded-md">
                           <Link to={`/mapa/avanco/${encodeURIComponent(e.id)}`} onClick={sair}>
                             Abrir avanço
                           </Link>
@@ -482,7 +482,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                             {e.aguardando ? `Aguardando: ${e.aguardando} · ` : ''}desde {e.desde.split('-').reverse().join('/')}
                           </p>
                         </div>
-                        <Button size="sm" variant="outline" asChild className="rounded-full">
+                        <Button size="sm" variant="outline" asChild className="rounded-md">
                           <Link to={`/mapa/avanco/${encodeURIComponent(e.id)}`} onClick={sair}>
                             Abrir avanço
                           </Link>
@@ -516,7 +516,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                                 size="sm"
                                 variant="outline"
                                 disabled={ocupado}
-                                className="rounded-full"
+                                className="rounded-md"
                                 onClick={() => void decidirNoMapa('decidir_resultado', { resultado_id: r.id, decisao: 'sigo' })}
                               >
                                 Ativar
@@ -592,7 +592,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                           size="sm"
                           variant="outline"
                           disabled={ocupado}
-                          className="rounded-full"
+                          className="rounded-md"
                           onClick={() => void decidirNoMapa('arquivar_responsabilidade', { responsabilidade_id: r.id })}
                         >
                           Terminou ou devolvo
@@ -620,7 +620,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                             ? '1 captura esperando decisão.'
                             : `${resumo.capturas_pendentes} capturas esperando decisão.`}
                         </p>
-                        <Button size="sm" asChild className="rounded-full">
+                        <Button size="sm" asChild className="rounded-md">
                           <Link to="/caixa" onClick={sair}>
                             Decidir capturas
                           </Link>
@@ -631,7 +631,7 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
                       <p className="min-w-0 flex-1 text-base text-foreground">
                         {dias >= 90 ? 'Feche escolhendo os próximos avanços.' : 'Defina os próximos avanços.'}
                       </p>
-                      <Button size="sm" variant="outline" asChild className="rounded-full">
+                      <Button size="sm" variant="outline" asChild className="rounded-md">
                         <Link to="/mapa" onClick={sair}>
                           Abrir o Mapa
                         </Link>
@@ -663,14 +663,14 @@ export function GuidedReview({ onChanged }: { onChanged?: () => void }) {
               type="button"
               disabled={(passo === 0 && indice === 0) || ocupado}
               onClick={voltar}
-              className="h-[52px] rounded-full border border-muted-foreground px-5 text-base font-medium text-foreground disabled:opacity-40"
+              className="h-[52px] rounded-md border border-muted-foreground px-5 text-base font-medium text-foreground disabled:opacity-40"
             >
               Voltar
             </button>
             <Button
               disabled={ocupado || (!resumo && !erro)}
               onClick={() => void avancar()}
-              className="h-[52px] flex-1 rounded-full text-lg font-semibold"
+              className="h-[52px] flex-1 rounded-md text-lg font-semibold"
             >
               {rotuloAvancar}
             </Button>

@@ -3,7 +3,7 @@
 // fora do app e confere aqui, sem precisar procurar.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bot } from 'lucide-react'
+import { Losango } from '@/components/MarcaDeQuem'
 import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
@@ -75,10 +75,10 @@ export function AgenteHoje() {
   return (
     <div
       data-agente-hoje
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-border bg-card px-4 py-2"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-ion-suave px-4 py-2"
     >
       <div className="flex min-w-0 flex-1 basis-full items-start gap-3 pt-2 sm:basis-0 sm:items-center sm:pt-0">
-        <Bot className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground sm:mt-0" aria-hidden="true" />
+        <Losango className="mt-1.5 sm:mt-0" />
         <p className="min-w-0 flex-1 text-sm text-foreground">
           <span className="font-medium">{nome}:</span> {evento.summary}
         </p>

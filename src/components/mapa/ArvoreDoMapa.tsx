@@ -131,7 +131,7 @@ function Alternar({ id, padrao, nome, c }: { id: string; padrao: boolean; nome: 
       aria-label={`${aberto ? 'Recolher' : 'Abrir'} ${nome}`}
       onClick={() => c.alternar(id, padrao)}
       className={cn(
-        '-ml-2 flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground',
+        '-ml-2 flex h-11 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground',
         FOCO,
       )}
     >
@@ -336,7 +336,7 @@ function Resultados({ itens, grupo, c }: { itens: MapaResultado[]; grupo: string
             aria-expanded={c.aberto(id, false)}
             onClick={() => c.alternar(id, false)}
             className={cn(
-              '-ml-2 flex h-11 items-center gap-1 rounded-full pl-2.5 pr-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground',
+              '-ml-2 flex h-11 items-center gap-1 rounded-md pl-2.5 pr-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground',
               FOCO,
             )}
           >
@@ -457,7 +457,7 @@ function Encerrados({ c }: { c: Ctx }) {
         aria-expanded={aberto}
         onClick={() => c.alternar('encerrados', false)}
         className={cn(
-          '-ml-2 flex h-11 items-center gap-1 rounded-full pl-2.5 pr-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground',
+          '-ml-2 flex h-11 items-center gap-1 rounded-md pl-2.5 pr-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground',
           FOCO,
         )}
       >
@@ -721,7 +721,7 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
         )}
         </div>
         {!compacta && telaLarga && (
-          <div role="group" aria-label="Vista do Mapa" className="flex shrink-0 rounded-full bg-secondary p-1" data-vista-do-mapa>
+          <div role="group" aria-label="Vista do Mapa" className="flex shrink-0 rounded-md bg-secondary p-1" data-vista-do-mapa>
             {(['lista', 'arvore'] as const).map((v) => (
               <button
                 key={v}
@@ -729,7 +729,7 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
                 aria-pressed={vista === v}
                 onClick={() => trocarVista(v)}
                 className={cn(
-                  'min-h-9 rounded-full px-4 text-sm font-medium transition-colors',
+                  'min-h-9 rounded-md px-4 text-sm font-medium transition-colors',
                   FOCO,
                   vista === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
@@ -758,7 +758,7 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
       )}
       {!compacta && (
         <Dica id="mapa-hoje">
-          O ponto ao lado de cada avanço escolhe o dia: toque nele para fazer hoje. Laranja quer dizer que já
+          O ponto ao lado de cada avanço escolhe o dia: toque nele para fazer hoje. Verde quer dizer que já
           está em Hoje.
         </Dica>
       )}
@@ -768,7 +768,7 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
         aria-current={propositoAqui ? 'page' : undefined}
         aria-label={mapa.proposito ? `Propósito: ${mapa.proposito}. Abrir para editar` : 'Escrever o seu propósito'}
         className={cn(
-          'block rounded-[20px] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          'block rounded-2xl transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           compacta ? 'p-4' : 'p-5',
         )}
         style={{ background: 'var(--pegada-ink)', color: 'var(--pegada-on-ink)' }}

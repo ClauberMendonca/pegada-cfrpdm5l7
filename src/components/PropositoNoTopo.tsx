@@ -22,7 +22,7 @@ export function PropositoNoTopo() {
         ficha && 'lg:hidden',
       )}
     >
-      <PegadaSimbolo pequeno className="h-[18px] w-[18px] shrink-0 text-foreground" />
+      <PegadaSimbolo className="h-[18px] w-[18px] shrink-0 text-foreground" />
       <span className="min-w-0 break-words">
         {proposito || 'Escreva o seu propósito: é dele que nasce cada porquê.'}
       </span>

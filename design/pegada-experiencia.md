@@ -1,6 +1,6 @@
 # Sistema de experiência Pegada
 
-O sistema visual (`pegada-tokens.css`) diz como as coisas se parecem. Este documento diz como se comportam e onde ficam. Toda tela nova ou alterada segue o que está aqui.
+O sistema visual (tokens em `src/main.css`; marca, peças e regras no design system do Pegada, v3) diz como as coisas se parecem. Este documento diz como se comportam e onde ficam. Toda tela nova ou alterada segue o que está aqui.
 
 ## Os quatro lugares
 
@@ -41,7 +41,7 @@ A ficha (`src/components/Ficha.tsx`) tem sempre três zonas, na ordem da escada:
 
 Toda ficha tem a mesma tríade de ícones, na mesma ordem (`src/components/Triade.tsx`): editar, arquivar e excluir. No avanço, arquivar é cancelar. Excluir mostra o que vai junto (tudo o que está embaixo) e manda para a Lixeira (`/lixeira`, no menu da conta). Na Lixeira dá para restaurar, excluir de vez só o que for marcado, ou esvaziar tudo. Só excluir de vez não tem volta.
 
-Criar o que já tem lugar é sempre pelo "Adicionar" embaixo do item (`AdicionarNoLugar.tsx`). O tipo vem do degrau. No Mapa, o ponto ao lado de cada avanço escolhe o dia: laranja quer dizer que está em Hoje.
+Criar o que já tem lugar é sempre pelo "Adicionar" embaixo do item (`AdicionarNoLugar.tsx`). O tipo vem do degrau. No Mapa, o ponto ao lado de cada avanço escolhe o dia: verde quer dizer que está em Hoje.
 
 ## As onze regras
 
@@ -49,7 +49,7 @@ Criar o que já tem lugar é sempre pelo "Adicionar" embaixo do item (`Adicionar
 2. **Para cima é "para quê", para baixo é "como".** Em toda tela, o que explica está acima e o que executa está abaixo.
 3. **Todo item mostra o seu fio.** Nenhum avanço aparece sem a frase do porquê ou o convite para ligá-lo.
 4. **O caminho padrão custa um toque.** Concluir, escolher para hoje, aceitar uma sugestão.
-5. **Uma ação principal por tela.** O laranja aparece em um botão só.
+5. **Uma ação principal por tela.** O verde-volt aparece em um botão só.
 6. **Sempre dá para voltar e desfazer.** A seta de voltar fica no mesmo lugar, e há "Desfazer" depois de cada ação.
 7. **O app sugere, a pessoa decide.** Toda sugestão da IA vem com o motivo em uma linha e pode ser dispensada.
 8. **Nenhuma tela vazia.** Onde não há nada, há um convite com exemplo e um botão.

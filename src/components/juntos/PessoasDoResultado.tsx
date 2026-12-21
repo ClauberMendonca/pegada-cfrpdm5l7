@@ -96,7 +96,7 @@ export function PessoasDoResultado({ resultadoId, encerrado, onMudou, onSaiu }: 
         type="button"
         onClick={() => setAberto(true)}
         data-pessoas-do-resultado
-        className="flex min-h-11 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 items-center gap-2 rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {junto ? (
           <>
@@ -158,7 +158,7 @@ export function PessoasDoResultado({ resultadoId, encerrado, onMudou, onSaiu }: 
                         return
                       void fazer(() => juntos.tirar(resultadoId, p.id))
                     }}
-                    className="h-11 gap-1 rounded-full text-muted-foreground"
+                    className="h-11 gap-1 rounded-md text-muted-foreground"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                     {p.papel === 'convidado' ? 'Cancelar' : 'Tirar'}
@@ -190,7 +190,7 @@ export function PessoasDoResultado({ resultadoId, encerrado, onMudou, onSaiu }: 
                   onChange={(e) => setEmail(e.target.value)}
                   className="h-11 flex-1 text-base"
                 />
-                <Button type="submit" disabled={ocupado || !email.trim()} className="h-11 gap-1.5 rounded-full">
+                <Button type="submit" disabled={ocupado || !email.trim()} className="h-11 gap-1.5 rounded-md">
                   {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
                   Convidar
                 </Button>
@@ -204,7 +204,7 @@ export function PessoasDoResultado({ resultadoId, encerrado, onMudou, onSaiu }: 
                       type="button"
                       disabled={ocupado}
                       onClick={() => void convidar({ pessoa_id: p.id })}
-                      className="flex min-h-9 items-center gap-1.5 rounded-full border border-input bg-card py-1 pl-1 pr-3 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex min-h-9 items-center gap-1.5 rounded-md border border-input bg-card py-1 pl-1 pr-3 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Foto pessoa={p} className="h-7 w-7 text-[10px]" />
                       {primeiroNome(p.nome)}
@@ -250,7 +250,7 @@ export function PessoasDoResultado({ resultadoId, encerrado, onMudou, onSaiu }: 
                     onSaiu?.()
                   }, 'Você saiu do resultado.')
                 }}
-                className="mt-2 h-11 self-start rounded-full"
+                className="mt-2 h-11 self-start rounded-md"
               >
                 Sair deste resultado
               </Button>

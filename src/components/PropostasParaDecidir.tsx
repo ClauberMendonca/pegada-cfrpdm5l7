@@ -2,6 +2,7 @@
 // Moram na Caixa, junto das capturas: tudo o que entrou e pede uma decisão
 // fica num lugar só. Sem propostas, a seção não aparece.
 import { useCallback, useEffect, useState } from 'react'
+import { Losango } from '@/components/MarcaDeQuem'
 import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
@@ -63,14 +64,15 @@ export function PropostasParaDecidir() {
         Propostas de agentes <span className="font-normal text-muted-foreground">({propostas.length})</span>
       </h2>
       {propostas.map((p) => (
-        <div key={p.id} className="rounded-[20px] border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">
+        <div key={p.id} className="rounded-2xl border border-ion bg-ion-suave p-4">
+          <p className="flex items-center gap-2 text-sm text-ion-tinta">
+            <Losango />
             {agentes[p.agent_id] || 'Agente'} propõe · {quando(p.created)}
           </p>
           <p className="mt-1 text-base font-medium text-foreground">{p.summary}</p>
           {p.reason && <p className="mt-1 text-sm text-muted-foreground">Por quê: {p.reason}</p>}
           <div className="mt-3 flex gap-2">
-            <Button disabled={ocupado} onClick={() => decidir(p.id, true)} className="min-h-11">
+            <Button variant="forte" disabled={ocupado} onClick={() => decidir(p.id, true)} className="min-h-11">
               Confirmar
             </Button>
             <Button variant="ghost" disabled={ocupado} onClick={() => decidir(p.id, false)} className="min-h-11">

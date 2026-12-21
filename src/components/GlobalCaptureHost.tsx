@@ -254,7 +254,7 @@ export function GlobalCaptureHost() {
         side="bottom"
         className="mx-auto flex max-w-xl flex-col gap-4 rounded-t-[28px] border-border bg-background px-5 pb-7 pt-3 [&>button]:hidden"
       >
-        <div aria-hidden="true" className="h-[5px] w-10 self-center rounded-full bg-input" />
+        <div aria-hidden="true" className="h-[5px] w-10 self-center rounded-md bg-input" />
         <SheetHeader className="flex-row items-center justify-between space-y-0 text-left">
           <SheetTitle className="text-[22px] font-semibold tracking-tight">
             {modo === 'avanco' ? 'Novo avanço' : 'O que surgiu?'}
@@ -263,7 +263,7 @@ export function GlobalCaptureHost() {
             type="button"
             aria-label="Fechar captura"
             onClick={() => setAberto(false)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-foreground"
+            className="flex h-11 w-11 items-center justify-center rounded-md bg-secondary text-foreground"
           >
             <span aria-hidden="true" className="text-xl leading-none">×</span>
           </button>
@@ -375,7 +375,7 @@ export function GlobalCaptureHost() {
                     type="button"
                     disabled={salvando}
                     onClick={() => void salvar(sugestao)}
-                    className="h-11 rounded-full bg-foreground px-4 text-[15px] font-medium text-background disabled:opacity-60"
+                    className="h-11 rounded-md bg-foreground px-4 text-[15px] font-medium text-background disabled:opacity-60"
                   >
                     Aceitar
                   </button>
@@ -386,7 +386,7 @@ export function GlobalCaptureHost() {
                     setDispensada(texto.trim())
                     setSugestao(null)
                   }}
-                  className="h-11 rounded-full border border-muted-foreground px-4 text-[15px] font-medium text-foreground"
+                  className="h-11 rounded-md border border-muted-foreground px-4 text-[15px] font-medium text-foreground"
                 >
                   Decidir depois
                 </button>
@@ -404,8 +404,8 @@ export function GlobalCaptureHost() {
               onClick={falar}
               className={
                 ouvindo
-                  ? 'flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-foreground text-background'
-                  : 'flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-muted-foreground bg-card text-foreground'
+                  ? 'flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-foreground text-background'
+                  : 'flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-muted-foreground bg-card text-foreground'
               }
             >
               <Mic className="h-6 w-6" aria-hidden="true" />
@@ -414,7 +414,7 @@ export function GlobalCaptureHost() {
           <Button
             onClick={() => void (modo === 'avanco' ? criarAvanco() : salvar())}
             disabled={salvando || !texto.trim()}
-            className="h-14 flex-1 rounded-full text-lg font-semibold"
+            className="h-14 flex-1 rounded-md text-lg font-semibold"
           >
             {modo === 'avanco' ? 'Criar avanço' : 'Capturar'}
           </Button>

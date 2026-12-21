@@ -86,7 +86,7 @@ interface ActionModalProps {
   onStrategyCreated?: (saved: Strategy) => void
 }
 
-const CHIP = 'h-11 rounded-full px-3 text-sm font-medium transition-colors disabled:opacity-70'
+const CHIP = 'h-11 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-70'
 const CHIP_ON = 'bg-foreground text-background'
 const CHIP_OFF = 'border border-input bg-card text-foreground hover:bg-secondary'
 
@@ -888,7 +888,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-[20px] bg-card text-foreground">
+      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-2xl bg-card text-foreground">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-foreground">
             {actionToEdit ? 'Editar avanço' : 'Novo avanço'}
@@ -1433,11 +1433,11 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             <Button
               type="submit"
               disabled={isSaving || !title.trim() || blockedByClosedProject}
-              className="h-14 w-full rounded-full text-lg font-semibold"
+              className="h-14 w-full rounded-md text-lg font-semibold"
             >
               {isSaving ? 'Salvando...' : actionToEdit ? 'Salvar alterações' : 'Salvar avanço'}
             </Button>
-            <Button type="button" variant="ghost" onClick={onClose} className="min-h-11 w-full rounded-full">
+            <Button type="button" variant="ghost" onClick={onClose} className="min-h-11 w-full rounded-md">
               Cancelar
             </Button>
           </DialogFooter>

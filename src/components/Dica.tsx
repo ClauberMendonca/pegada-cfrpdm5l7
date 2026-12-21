@@ -47,7 +47,7 @@ export function Dica({ id, vezes = 3, children }: { id: string; vezes?: number; 
           gravar(id, 999)
           setVisivel(false)
         }}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

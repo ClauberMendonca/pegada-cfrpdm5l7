@@ -60,9 +60,9 @@ export const TimezoneModal: React.FC = () => {
 
   return (
     <Dialog open={needsTimezoneSetup}>
-      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-[20px] bg-card text-foreground sm:rounded-[20px]">
+      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-2xl bg-card text-foreground sm:rounded-2xl">
         <DialogHeader>
-          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-accent text-primary">
+          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl border border-faisca-tinta/20 bg-accent text-faisca-tinta">
             <Globe className="h-5 w-5" aria-hidden="true" />
           </div>
           <DialogTitle className="text-xl font-semibold text-foreground">

@@ -4757,10 +4757,10 @@ function pegadaRota(e) {
         { nome: 'Configurações', endereco: em('/configuracoes'), para_que: 'Perfil, fuso, entrada, privacidade e segurança.' },
       ],
       gestos: [
-        'O botão laranja no centro captura ou cria um avanço, em qualquer tela.',
+        'O botão verde no centro captura ou cria um avanço, em qualquer tela.',
         'A lupa busca em tudo. No computador: C captura, / busca, 1 a 4 trocam de lugar.',
         'O sino mostra avisos de resultados compartilhados.',
-        'No Mapa, o ponto ao lado de um avanço escolhe o dia; laranja quer dizer que está em Hoje.',
+        'No Mapa, o ponto ao lado de um avanço escolhe o dia; verde quer dizer que está em Hoje.',
       ],
       compartilhar: 'Só o Resultado e o que está abaixo dele se compartilha. Propósito, Vontades e Responsabilidades nunca aparecem para outra pessoa.',
       palavras: {

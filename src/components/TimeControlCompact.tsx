@@ -24,7 +24,7 @@ export function formatRelogio(totalSeconds: number): string {
 }
 
 const ICONE =
-  'flex h-11 w-11 items-center justify-center rounded-full border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'flex h-11 w-11 items-center justify-center rounded-md border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 type TimeServiceWithProjectList = typeof timeService & {
   listByProject: (projectId: string) => Promise<TimeEntry[]>
@@ -333,7 +333,7 @@ export const TimeControl: React.FC<TimeControlProps> = ({
       {isThisTargetRunning ? (
         <>
           {/* O tempo correndo, aqui mesmo: um ponto que pulsa e o relógio. */}
-          <span className="flex h-11 items-center gap-2.5 rounded-full bg-secondary pl-4 pr-5" aria-live="off">
+          <span className="flex h-11 items-center gap-2.5 rounded-md bg-secondary pl-4 pr-5" aria-live="off">
             <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
               {!pausado && (
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
@@ -397,7 +397,7 @@ export const TimeControl: React.FC<TimeControlProps> = ({
             aria-label="Tempo registrado e histórico"
             title="Tempo registrado"
             className={cn(
-              'flex h-11 items-center gap-1.5 rounded-full px-3 text-sm tabular-nums text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'flex h-11 items-center gap-1.5 rounded-md px-3 text-sm tabular-nums text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             )}
           >
             <Clock className="h-4 w-4" aria-hidden="true" />

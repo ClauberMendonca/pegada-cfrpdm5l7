@@ -100,7 +100,7 @@ export function Sino({ comTexto }: { comTexto?: boolean }) {
         data-sino
         aria-label={total > 0 ? `Avisos: ${total} ${total === 1 ? 'novo' : 'novos'}` : 'Avisos'}
         className={cn(
-          'relative flex h-11 shrink-0 items-center justify-center gap-2 rounded-full text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'relative flex h-11 shrink-0 items-center justify-center gap-2 rounded-md text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           comTexto ? 'px-3 text-sm font-medium' : 'w-11',
         )}
       >
@@ -153,13 +153,13 @@ export function Sino({ comTexto }: { comTexto?: boolean }) {
                 </p>
               </div>
               <div className="flex gap-2">
-                <Button disabled={ocupado} className="h-11 flex-1 rounded-full" onClick={() => void responder(c, true)}>
+                <Button disabled={ocupado} className="h-11 flex-1 rounded-md" onClick={() => void responder(c, true)}>
                   Entrar
                 </Button>
                 <Button
                   variant="outline"
                   disabled={ocupado}
-                  className="h-11 flex-1 rounded-full"
+                  className="h-11 flex-1 rounded-md"
                   onClick={() => void responder(c, false)}
                 >
                   Agora não

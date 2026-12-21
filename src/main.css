@@ -1,7 +1,28 @@
 /* Global styles - Theme, font, utilities, animations and global components */
 
-/* Pegada: Outfit única fonte do app, carregada com display=swap */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap');
+/* Pegada: Sora nos títulos, Geist no texto, Geist Mono em rótulos e dados.
+   Arquivos variáveis em public/fonts, com licença aberta (OFL). */
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/Sora-Variable.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -9,138 +30,156 @@
 
 @layer base {
   :root {
-    /* Pegada: tema claro quente, laranja terroso (tokens HSL mapeados em tailwind.config.ts) */
-    --pegada-ink: #17130f;
-    --pegada-on-ink: #f4eee6;
-    --pegada-on-ink-muted: #c9bfb2;
-    --pegada-line: #d9cfc2;
-    --background: 34.3 38.9% 92.9%;
-    --foreground: 30 21.1% 7.5%;
-    --card: 32.7 100% 97.8%;
-    --card-foreground: 30 21.1% 7.5%;
-    --popover: 32.7 100% 97.8%;
-    --popover-foreground: 30 21.1% 7.5%;
-    --primary: 18.3 75% 47.1%;
-    --primary-foreground: 30 21.1% 7.5%;
-    --secondary: 34.3 34.4% 88%;
-    --secondary-foreground: 30 21.1% 7.5%;
-    --muted: 34.3 34.4% 88%;
-    --muted-foreground: 30 11.5% 37.6%;
-    --accent: 34.3 34.4% 88%;
-    --accent-foreground: 30 21.1% 7.5%;
-    --destructive: 6.2 70.7% 37.5%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 34.3 29.6% 86.1%;
-    --input: 30 10.4% 49%;
-    --ring: 30 21.1% 7.5%;
-    --radius: 1.25rem;
-    --pegada-primary-hover: #b8461a;
-    --pegada-mint: #d2551e; /* só acento/símbolo, não texto pequeno sobre branco */
-    --pegada-warning: #79400b;
-    --pegada-warning-bg: #fff3e4;
-    --pegada-danger-bg: #fff0f2;
-    --pegada-info: #4a4138;
-    --pegada-info-bg: #ebe2d6;
-    --pegada-shadow: none;
-    --pegada-font: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    /* Pegada: tema claro (papel frio). O app abre no escuro: <html class="dark"> em index.html.
+       Nomes entre parênteses nos comentários do design system: fundo, superficie, tinta, faisca, ion. */
+    --background: 80.0 13.0% 95.5%;
+    --foreground: 216.0 20.0% 4.9%;
+    --card: 0.0 0.0% 100.0%;
+    --card-foreground: 216.0 20.0% 4.9%;
+    --popover: 84.0 11.1% 91.2%;
+    --popover-foreground: 216.0 20.0% 4.9%;
+    --primary: 75.8 100.0% 59.0%;
+    --primary-foreground: 216.0 20.0% 4.9%;
+    --secondary: 84.0 11.1% 91.2%;
+    --secondary-foreground: 216.0 20.0% 4.9%;
+    --muted: 84.0 11.1% 91.2%;
+    --muted-foreground: 212.0 9.8% 30.0%;
+    --accent: 84.0 11.1% 91.2%;
+    --accent-foreground: 216.0 20.0% 4.9%;
+    --destructive: 352.6 76.4% 39.8%;
+    --destructive-foreground: 0.0 0.0% 100.0%;
+    --border: 90.0 9.5% 83.5%;
+    --input: 126.7 3.8% 46.9%;
+    --ring: 216.0 20.0% 4.9%;
+    --sidebar-background: 0.0 0.0% 100.0%;
+    --sidebar-foreground: 216.0 20.0% 4.9%;
+    --sidebar-primary: 84.0 11.1% 91.2%;
+    --sidebar-primary-foreground: 216.0 20.0% 4.9%;
+    --sidebar-accent: 84.0 11.1% 91.2%;
+    --sidebar-accent-foreground: 216.0 20.0% 4.9%;
+    --sidebar-border: 90.0 9.5% 83.5%;
+    --sidebar-ring: 216.0 20.0% 4.9%;
+    --tinta-3: 210.0 7.9% 39.6%;
+    --faisca-tinta: 79.4 100.0% 20.0%;
+    --faisca-suave: 75.9 91.9% 85.5%;
+    --ion: 192.2 100.0% 30.0%;
+    --sobre-ion: 0.0 0.0% 100.0%;
+    --ion-tinta: 192.6 100.0% 24.3%;
+    --ion-suave: 192.4 70.7% 92.0%;
+    --alerta: 35.7 100.0% 27.1%;
+    --chart-1: 79.4 100.0% 20.0%;
+    --chart-2: 192.2 100.0% 30.0%;
+    --chart-3: 212.0 9.8% 30.0%;
+    --chart-4: 35.7 100.0% 27.1%;
+    --chart-5: 352.6 76.4% 39.8%;
+    --pegada-ink: #0a0c0f;
+    --pegada-on-ink: #f4f5f2;
+    --pegada-on-ink-muted: #a8b1bd;
+    --pegada-line: #d5d9d1;
+    --pegada-primary-hover: #b4ee0c;
+    --pegada-primary-pressed: #b4ee0c;
+    --pegada-destructive-hover: #8f1322;
+    --pegada-destructive-pressed: #7a101d;
+    --pegada-mint: #456600;
+    --pegada-mint-foreground: #ffffff;
+    --pegada-warning: #8a5200;
+    --pegada-warning-bg: #fff1d6;
+    --pegada-danger-bg: #fde8ea;
+    --pegada-info: #454c54;
+    --pegada-info-bg: #e9ebe6;
+    --pegada-success: #0a0c0f;
+    --pegada-success-bg: #e9ebe6;
+    --pegada-info-hsl: 212.0 9.8% 30.0%;
+    --pegada-info-bg-hsl: 84.0 11.1% 91.2%;
+    --pegada-warning-hsl: 35.7 100.0% 27.1%;
+    --pegada-warning-bg-hsl: 39.5 100.0% 92.0%;
+    --pegada-danger-bg-hsl: 354.3 84.0% 95.1%;
+    --pegada-success-hsl: 216.0 20.0% 4.9%;
+    --pegada-success-bg-hsl: 84.0 11.1% 91.2%;
+    --pegada-elevacao: 0 16px 48px rgba(10, 12, 15, 0.18);
     color-scheme: light;
-
-    --sidebar-background: 32.7 100% 97.8%;
-    --sidebar-foreground: 30 21.1% 7.5%;
-    --sidebar-primary: 30 21.1% 7.5%;
-    --sidebar-primary-foreground: 34.3 38.9% 92.9%;
-    --sidebar-accent: 34.3 34.4% 88%;
-    --sidebar-accent-foreground: 30 21.1% 7.5%;
-    --sidebar-border: 34.3 29.6% 86.1%;
-    --sidebar-ring: 30 21.1% 7.5%;
-
-    --chart-1: 34 100% 44%;
-    --chart-2: 189 100% 38%;
-    --chart-3: 209 100% 32%;
-    --chart-4: 42 100% 50%;
-    --chart-5: 33 100% 50%;
-
-    /* Pares semânticos Ginga: status e interações. */
-    --pegada-primary-pressed: #9e3b14;
-    --pegada-destructive-hover: #831b2c;
-    --pegada-destructive-pressed: #681521;
-    --pegada-mint-foreground: #17130f;
-    --pegada-success: #17130f;
-    --pegada-success-bg: #ebe2d6;
-    --pegada-info-hsl: 30 13.8% 25.5%;
-    --pegada-info-bg-hsl: 34.3 34.4% 88%;
-    --pegada-warning-hsl: 28.909091 83.333333% 25.882353%;
-    --pegada-warning-bg-hsl: 33.333333 100% 94.705882%;
-    --pegada-danger-bg-hsl: 352 100% 97.058824%;
-    --pegada-success-hsl: 30 21.1% 7.5%;
-    --pegada-success-bg-hsl: 34.3 34.4% 88%;
+    --radius: 0.875rem; /* cartão 14px; botões e campos 8px; selos 4px */
+    --pegada-shadow: none;
+    --pegada-font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --pegada-font-display: 'Sora', ui-sans-serif, system-ui, sans-serif;
+    --pegada-font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   }
 
   .dark {
-    /* Esquema inverso correspondente; não ativa nem cria um seletor de tema. */
-    --background: 30 21.1% 7.5%;
-    --foreground: 34.3 38.9% 92.9%;
+    /* Tema principal: grafite, verde-volt na ação da pessoa, azul gelo no agente. */
+    --background: 216.0 20.0% 4.9%;
+    --foreground: 200.0 13.0% 95.5%;
+    --card: 217.5 18.2% 8.6%;
+    --card-foreground: 200.0 13.0% 95.5%;
+    --popover: 215.0 18.2% 12.9%;
+    --popover-foreground: 200.0 13.0% 95.5%;
+    --primary: 75.8 100.0% 59.0%;
+    --primary-foreground: 216.0 20.0% 4.9%;
+    --secondary: 215.0 18.2% 12.9%;
+    --secondary-foreground: 200.0 13.0% 95.5%;
+    --muted: 215.0 18.2% 12.9%;
+    --muted-foreground: 214.3 13.7% 70.0%;
+    --accent: 215.0 18.2% 12.9%;
+    --accent-foreground: 200.0 13.0% 95.5%;
+    --destructive: 355.0 100.0% 73.9%;
+    --destructive-foreground: 216.0 20.0% 4.9%;
+    --border: 216.0 16.1% 18.2%;
+    --input: 216.0 13.0% 45.1%;
+    --ring: 0.0 0.0% 100.0%;
+    --sidebar-background: 217.5 18.2% 8.6%;
+    --sidebar-foreground: 200.0 13.0% 95.5%;
+    --sidebar-primary: 215.0 18.2% 12.9%;
+    --sidebar-primary-foreground: 200.0 13.0% 95.5%;
+    --sidebar-accent: 215.0 18.2% 12.9%;
+    --sidebar-accent-foreground: 200.0 13.0% 95.5%;
+    --sidebar-border: 216.0 16.1% 18.2%;
+    --sidebar-ring: 0.0 0.0% 100.0%;
+    --tinta-3: 215.0 11.5% 59.2%;
+    --faisca-tinta: 75.8 100.0% 59.0%;
+    --faisca-suave: 79.3 58.3% 9.4%;
+    --ion: 191.0 100.0% 68.0%;
+    --sobre-ion: 216.0 20.0% 4.9%;
+    --ion-tinta: 190.7 100.0% 75.9%;
+    --ion-suave: 197.1 57.4% 12.0%;
+    --alerta: 38.9 100.0% 57.1%;
+    --chart-1: 75.8 100.0% 59.0%;
+    --chart-2: 191.0 100.0% 68.0%;
+    --chart-3: 214.3 13.7% 70.0%;
+    --chart-4: 38.9 100.0% 57.1%;
+    --chart-5: 355.0 100.0% 73.9%;
+    --pegada-ink: #1b2027;
+    --pegada-on-ink: #f2f4f5;
+    --pegada-on-ink-muted: #a8b1bd;
+    --pegada-line: #272d36;
+    --pegada-primary-hover: #dcff73;
+    --pegada-primary-pressed: #dcff73;
+    --pegada-destructive-hover: #ff9aa3;
+    --pegada-destructive-pressed: #ffb3ba;
+    --pegada-mint: #c8ff2e;
+    --pegada-mint-foreground: #0a0c0f;
+    --pegada-warning: #ffb224;
+    --pegada-warning-bg: #2b2008;
+    --pegada-danger-bg: #2e1216;
+    --pegada-info: #a8b1bd;
+    --pegada-info-bg: #1b2027;
+    --pegada-success: #f2f4f5;
+    --pegada-success-bg: #1b2027;
+    --pegada-info-hsl: 214.3 13.7% 70.0%;
+    --pegada-info-bg-hsl: 215.0 18.2% 12.9%;
+    --pegada-warning-hsl: 38.9 100.0% 57.1%;
+    --pegada-warning-bg-hsl: 41.1 68.6% 10.0%;
+    --pegada-danger-bg-hsl: 351.4 43.8% 12.5%;
+    --pegada-success-hsl: 200.0 13.0% 95.5%;
+    --pegada-success-bg-hsl: 215.0 18.2% 12.9%;
+    --pegada-elevacao: 0 16px 48px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
 
-    --card: 30 17.9% 11%;
-    --card-foreground: 34.3 38.9% 92.9%;
-
-    --popover: 30 16.7% 14.1%;
-    --popover-foreground: 34.3 38.9% 92.9%;
-
-    --primary: 18.3 75% 47.1%;
-    --primary-foreground: 30 21.1% 7.5%;
-
-    --secondary: 30 16.7% 14.1%;
-    --secondary-foreground: 34.3 38.9% 92.9%;
-
-    --muted: 30 16.7% 14.1%;
-    --muted-foreground: 33.9 17.6% 74.3%;
-
-    --accent: 30 16.7% 14.1%;
-    --accent-foreground: 34.3 38.9% 92.9%;
-
-    --destructive: 351.2 100% 85.294118%;
-    --destructive-foreground: 340.5 51.282051% 15.294118%;
-
-    --border: 30 16% 19.6%;
-    --input: 30 10.4% 49%;
-    --ring: 34.3 38.9% 92.9%;
-    --sidebar-background: 30 17.9% 11%;
-    --sidebar-foreground: 34.3 38.9% 92.9%;
-    --sidebar-primary: 34.3 38.9% 92.9%;
-    --sidebar-primary-foreground: 30 21.1% 7.5%;
-    --sidebar-accent: 30 16.7% 14.1%;
-    --sidebar-accent-foreground: 34.3 38.9% 92.9%;
-    --sidebar-border: 30 16% 19.6%;
-    --sidebar-ring: 34.3 38.9% 92.9%;
-
-    --chart-1: 270 100% 44%;
-    --chart-2: 164 100% 38%;
-    --chart-3: 43 100% 32%;
-    --chart-4: 340 100% 50%;
-    --chart-5: 10 100% 50%;
-
-    /* Pares semânticos Ginga: status e interações. */
-    --pegada-primary-hover: #b8461a;
-    --pegada-primary-pressed: #9e3b14;
-    --pegada-destructive-hover: #ffcbd2;
-    --pegada-destructive-pressed: #ffe0e5;
-    --pegada-mint: #d2551e;
-    --pegada-mint-foreground: #17130f;
-    --pegada-warning: #f6cd85;
-    --pegada-warning-bg: #40301c;
-    --pegada-danger-bg: #421f27;
-    --pegada-info: #c9bfb2;
-    --pegada-info-bg: #2a241e;
-    --pegada-success: #f4eee6;
-    --pegada-success-bg: #2a241e;
-    --pegada-info-hsl: 33.9 17.5% 74.3%;
-    --pegada-info-bg-hsl: 30 16.7% 14.1%;
-    --pegada-warning-hsl: 38.230088 86.259542% 74.313725%;
-    --pegada-warning-bg-hsl: 33.333333 39.130435% 18.039216%;
-    --pegada-danger-bg-hsl: 346.285714 36.082474% 19.019608%;
-    --pegada-success-hsl: 34.3 38.9% 92.9%;
-    --pegada-success-bg-hsl: 30 16.7% 14.1%;
+  /* Toda borda sem cor declarada usa a linha do sistema. */
+  *,
+  ::before,
+  ::after {
+    border-color: hsl(var(--border));
   }
 
   html,
@@ -148,6 +187,18 @@
     font-family: var(--pegada-font);
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--pegada-font-display);
+    letter-spacing: -0.02em;
+  }
+
+  kbd {
+    font-family: var(--pegada-font-mono);
   }
 
   /* Acessibilidade: movimento reduzido quando o sistema pede */
@@ -169,6 +220,12 @@
 }
 
 @layer utilities {
+  /* Caixa alta é sempre rótulo, e rótulo é em mono. */
+  .uppercase {
+    font-family: var(--pegada-font-mono);
+    letter-spacing: 0.08em;
+  }
+
   /* KEEP ALL THE ANIMATIONS CLASSES THAT ARE USED BELOW */
   @keyframes accordion-down {
     from {

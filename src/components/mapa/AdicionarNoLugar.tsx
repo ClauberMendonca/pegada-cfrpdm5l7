@@ -177,7 +177,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
         onClick={() => setAberto(true)}
         aria-label={`Adicionar em ${em}`}
         data-adicionar
-        className="flex h-11 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         Adicionar
@@ -210,7 +210,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
               aria-pressed={tipo === t}
               onClick={() => setTipo(t)}
               className={cn(
-                'h-9 rounded-full px-3 text-sm font-medium',
+                'h-9 rounded-md px-3 text-sm font-medium',
                 tipo === t ? 'bg-foreground text-background' : 'border border-input text-foreground',
               )}
             >
@@ -269,7 +269,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
               aria-pressed={ctx === c}
               onClick={() => setCtx(c)}
               className={cn(
-                'h-9 rounded-full px-3 text-sm font-medium capitalize',
+                'h-9 rounded-md px-3 text-sm font-medium capitalize',
                 ctx === c ? 'bg-secondary text-foreground' : 'text-muted-foreground',
               )}
             >
@@ -303,7 +303,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
                 onClick={() =>
                   void guardarComo(correcaoVale.e === 'vontade' ? 'criar_vontade' : 'criar_responsabilidade')
                 }
-                className="h-9 rounded-full bg-foreground px-3 text-sm font-medium text-background"
+                className="h-9 rounded-md bg-foreground px-3 text-sm font-medium text-background"
               >
                 Guardar como {correcaoVale.e}
               </button>
@@ -311,7 +311,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
             <button
               type="button"
               onClick={() => setCorrecao(null)}
-              className="h-9 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+              className="h-9 rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
               Dispensar
             </button>
@@ -327,7 +327,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
         <button
           type="submit"
           disabled={!texto.trim() || ocupado}
-          className="flex h-11 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-medium text-background disabled:opacity-50"
+          className="flex h-11 items-center gap-1.5 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-50"
         >
           {ocupado && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           Criar {NOME[tipo].toLowerCase()}
@@ -338,7 +338,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
             setAberto(false)
             setErro(null)
           }}
-          className="h-11 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+          className="h-11 rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           Fechar
         </button>

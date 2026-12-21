@@ -115,13 +115,13 @@ export function ExemploVivo({ onCriado }: { onCriado?: () => void }) {
     </div>
   )
 
-  const BOTAO = 'h-[52px] rounded-full px-6 text-[17px] font-semibold'
+  const BOTAO = 'h-[52px] rounded-md px-6 text-[17px] font-semibold'
   const ultimo = passo === 2
   const podeSeguir =
     passo === 0 ? Boolean(f.proposito.trim()) : passo === 1 ? Boolean(f.resultado.trim() && f.prazo) : Boolean(f.avanco.trim())
 
   return (
-    <section aria-label="Primeiros passos" className="space-y-4 rounded-[20px] border border-border bg-card p-5" data-exemplo-vivo>
+    <section aria-label="Primeiros passos" className="space-y-4 rounded-2xl border border-border bg-card p-5" data-exemplo-vivo>
       <div>
         <p className="text-[13px] text-muted-foreground" data-passo-do-comeco>
           Passo {passo + 1} de 3
@@ -176,12 +176,12 @@ export function ExemploVivo({ onCriado }: { onCriado?: () => void }) {
             setPulou((v) => (passo === 0 ? { ...v, proposito: true } : { ...v, resultado: true }))
             setPasso(passo + 1)
           }}
-          className="h-[52px] rounded-full"
+          className="h-[52px] rounded-md"
         >
           Depois
         </Button>
         {passo > 0 && (
-          <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setPasso(passo - 1)} className="h-[52px] rounded-full">
+          <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setPasso(passo - 1)} className="h-[52px] rounded-md">
             Voltar
           </Button>
         )}

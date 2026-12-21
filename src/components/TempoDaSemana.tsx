@@ -45,7 +45,7 @@ export function TempoDaSemana({ actions, projects, hoje }: { actions: ActionItem
   const linhas = [...porResultado.entries()].sort((a, b) => b[1] - a[1])
 
   return (
-    <section aria-label="Tempo da semana" className="rounded-[20px] border border-border bg-card p-[18px]" data-tempo-da-semana>
+    <section aria-label="Tempo da semana" className="rounded-2xl border border-border bg-card p-[18px]" data-tempo-da-semana>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-base font-semibold text-foreground">Tempo da semana</h3>
         <p className="text-[13px] text-muted-foreground">{formatDuration(total)}</p>

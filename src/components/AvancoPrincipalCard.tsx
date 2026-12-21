@@ -11,7 +11,7 @@ import { useGlobalFilter } from '@/contexts/FilterContext'
 
 // PEGADA — o Avanço principal do dia, com a frase do fio.
 // Fonte: a operação ver_fio_de_hoje (a mesmo que o MCP lê).
-// Laranja só no botão Concluir: é a ação principal da tela Hoje.
+// Verde-volt só no botão Concluir: é a ação principal da tela Hoje.
 
 interface AvancoHoje {
   id: string
@@ -40,10 +40,15 @@ interface FioDeHoje {
   propostas_pendentes: number
 }
 
-const INK = { background: 'var(--pegada-ink)', color: 'var(--pegada-on-ink)' } as const
+// Cartão em superfície com contorno forte; o verde-volt fica só no Concluir e no nó do fio.
+const INK = {
+  background: 'hsl(var(--card))',
+  color: 'hsl(var(--card-foreground))',
+  border: '1px solid hsl(var(--input))',
+} as const
 const ATALHO =
   'flex min-h-[52px] min-w-[150px] flex-1 items-center gap-2.5 rounded-2xl bg-secondary px-3.5 py-2 text-left text-sm leading-tight text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-const MUTED = { color: 'var(--pegada-on-ink-muted)' } as const
+const MUTED = { color: 'hsl(var(--muted-foreground))' } as const
 
 interface Props {
   /** Conteúdo entre o cartão e os atalhos (a lista "Também hoje"). */
@@ -97,7 +102,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
     <section aria-label="Avanço principal" className="space-y-3">
       {/* Passo 1 da escolha do dia: entra primeiro o que já está marcado. */}
       {(dados.compromissos.length > 0 || dados.vencendo.length > 0) && (
-        <div className="rounded-[20px] border border-border bg-card px-4 py-3" data-marcados-hoje>
+        <div className="rounded-2xl border border-border bg-card px-4 py-3" data-marcados-hoje>
           <p className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
             Já marcado para hoje
           </p>
@@ -122,7 +127,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
           </ul>
         </div>
       )}
-      <div className="rounded-[20px] p-5 sm:p-6" style={INK}>
+      <div className="rounded-2xl p-5 sm:p-6" style={INK}>
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs uppercase tracking-[0.08em]" style={MUTED}>
             Avanço principal
@@ -142,14 +147,14 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                 Avanço livre
               </p>
             ) : (
-              <FioEmNotas emTinta className="mt-3" notas={notasDoFio(principal.fio)} />
+              <FioEmNotas className="mt-3" notas={notasDoFio(principal.fio)} />
             )}
             <div className="mt-5 flex items-center gap-2.5">
               <button
                 type="button"
                 disabled={ocupado}
                 onClick={() => executar(() => actionService.updateStatus(principal.id, 'feita'))}
-                className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-primary px-6 text-[17px] font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pegada-on-ink)] disabled:opacity-60"
+                className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-md bg-primary px-6 text-[17px] font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-60"
               >
                 {ocupado ? (
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -169,8 +174,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                     toast.success('Cronômetro iniciado')
                   })
                 }
-                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pegada-on-ink)] disabled:opacity-60"
-                style={{ borderColor: 'var(--pegada-on-ink-muted)' }}
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-md border border-input transition-colors duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               >
                 <Play className="h-5 w-5 fill-current" aria-hidden="true" />
               </button>
@@ -198,7 +202,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                       type="button"
                       disabled={ocupado}
                       onClick={() => executar(() => actionService.setAsNextStep(a.id))}
-                      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-base transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pegada-on-ink)]"
+                      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-base transition-colors duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="min-w-0 truncate">{a.titulo}</span>
                       <span className="shrink-0 text-[13px]" style={MUTED}>
@@ -215,7 +219,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                   type="button"
                   onClick={onEscolher}
                   className="underline underline-offset-4"
-                  style={{ color: 'var(--pegada-on-ink)' }}
+                  style={{ color: 'hsl(var(--card-foreground))' }}
                 >
                   Escolher agora
                 </button>

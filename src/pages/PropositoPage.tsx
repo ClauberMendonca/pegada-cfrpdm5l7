@@ -62,7 +62,7 @@ export function PropositoPage() {
         }}
         className="space-y-4"
       >
-        <div className="rounded-[20px] p-5" style={{ background: 'var(--pegada-ink)', color: 'var(--pegada-on-ink)' }}>
+        <div className="rounded-2xl p-5" style={{ background: 'var(--pegada-ink)', color: 'var(--pegada-on-ink)' }}>
           <label
             htmlFor="proposito"
             className="text-xs uppercase tracking-[0.08em]"
@@ -97,7 +97,7 @@ export function PropositoPage() {
             type="submit"
             disabled={salvando || !mudou}
             className={cn(
-              'flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+              'flex h-12 items-center gap-2 rounded-md bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
             )}
           >
             {salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -121,7 +121,7 @@ export function PropositoPage() {
 
       <Link
         to="/mapa"
-        className="inline-flex h-11 items-center gap-1.5 rounded-full border border-input bg-card px-3.5 text-sm font-medium text-foreground hover:bg-secondary"
+        className="inline-flex h-11 items-center gap-1.5 rounded-md border border-input bg-card px-3.5 text-sm font-medium text-foreground hover:bg-secondary"
       >
         <ArrowDown className="h-4 w-4" aria-hidden="true" />
         Como? Ver o Mapa

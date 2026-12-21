@@ -252,9 +252,9 @@ export const CapturesPage: React.FC = () => {
         <Button asChild size="sm" variant="outline" className="text-xs gap-1.5">
           <Link to={to}>
             {isProject ? (
-              <FolderKanban className="w-3.5 h-3.5 text-primary" />
+              <FolderKanban className="w-3.5 h-3.5 text-faisca-tinta" />
             ) : (
-              <CheckSquare className="w-3.5 h-3.5 text-primary" />
+              <CheckSquare className="w-3.5 h-3.5 text-faisca-tinta" />
             )}
             {isProject ? 'Abrir resultado' : 'Abrir avanço'}
           </Link>
@@ -381,7 +381,7 @@ export const CapturesPage: React.FC = () => {
       )}
       {atual && !triando && (
         <section aria-label="Captura da vez" className="space-y-3" data-captura-da-vez>
-          <div className="space-y-4 rounded-[20px] border border-border bg-card p-5">
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <div>
               <p className="text-[13px] text-muted-foreground">Capturado em {formatCreatedDay(atual.created)}</p>
               <p className="mt-1.5 whitespace-pre-wrap break-words text-lg font-medium leading-snug text-foreground">
@@ -537,7 +537,7 @@ export const CapturesPage: React.FC = () => {
                   type="button"
                   aria-pressed={filterStatus === st}
                   onClick={() => setFilterStatus(st)}
-                  className={`min-h-9 rounded-full px-3 font-medium transition-colors ${
+                  className={`min-h-9 rounded-md px-3 font-medium transition-colors ${
                     filterStatus === st ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >

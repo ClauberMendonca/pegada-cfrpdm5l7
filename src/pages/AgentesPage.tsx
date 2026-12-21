@@ -93,7 +93,7 @@ function EnsinarOAgente() {
     <section
       aria-label="Ensinar o agente"
       data-ensinar
-      className="space-y-3 rounded-[20px] border border-border bg-card p-5"
+      className="space-y-3 rounded-2xl border border-border bg-card p-5"
     >
       <h2 className="text-[17px] font-semibold text-foreground">Ensine o Pegada ao seu agente</h2>
       <p className="text-sm text-muted-foreground">
@@ -168,7 +168,7 @@ function Insights() {
     <section
       aria-label="Insights de melhoria"
       data-insights
-      className="space-y-3 rounded-[20px] border border-border bg-card p-5"
+      className="space-y-3 rounded-2xl border border-border bg-card p-5"
     >
       <h2 className="text-[17px] font-semibold text-foreground">O que o agente anotou para melhorar o Pegada</h2>
       <p className="text-sm text-muted-foreground">
@@ -218,7 +218,7 @@ function ComoLigar({ token, onFechar }: { token: string; onFechar: () => void })
     <section
       aria-label="Como ligar"
       data-como-ligar
-      className="space-y-4 rounded-[20px] border border-primary/40 bg-accent p-5"
+      className="space-y-4 rounded-2xl border border-faisca-tinta/40 bg-accent p-5"
     >
       <h2 className="text-[17px] font-semibold text-foreground">Falta ligar do lado do agente</h2>
       <p className="text-sm text-foreground">
@@ -299,7 +299,7 @@ export default function AgentesPage() {
   const ativos = (agentes || []).filter((a) => a.status === 'ativo')
   const escolha =
     'flex min-h-11 w-full flex-col items-start rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-  const marcada = 'border-primary bg-accent'
+  const marcada = 'border-faisca-tinta bg-accent'
   const solta = 'border-border bg-card hover:bg-muted'
 
   return (
@@ -380,7 +380,7 @@ export default function AgentesPage() {
 
       {ativos.length > 0 && <Insights />}
 
-      <section aria-label="Ligar um agente" className="space-y-4 rounded-[20px] border border-border bg-card p-5">
+      <section aria-label="Ligar um agente" className="space-y-4 rounded-2xl border border-border bg-card p-5">
         <h2 className="text-[17px] font-semibold text-foreground">
           {ativos.length ? `Ligar o ${AGENTE} de novo` : `Ligue o ${AGENTE}`}
         </h2>

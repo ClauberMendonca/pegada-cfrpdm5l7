@@ -58,7 +58,7 @@ export function AiSuggest({ tipo, texto, descrever, onUsar, impedimento }: Props
           variant="ghost"
           disabled={ocupado || !texto.trim()}
           onClick={() => void pedir()}
-          className="h-8 gap-1.5 px-2 text-xs text-primary hover:text-primary"
+          className="h-8 gap-1.5 px-2 text-xs text-ion-tinta hover:text-ion-tinta"
         >
           {ocupado ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -70,7 +70,7 @@ export function AiSuggest({ tipo, texto, descrever, onUsar, impedimento }: Props
       )}
       {erro && <p className="text-xs text-destructive">{erro}</p>}
       {sugestao && (
-        <div className="space-y-2 rounded-xl border border-primary/30 bg-accent/40 p-3" role="status">
+        <div className="space-y-2 rounded-xl border border-ion bg-ion-suave p-3" role="status">
           <p className="break-words text-sm font-medium text-foreground">{descrever(sugestao)}</p>
           {sugestao.por_que && (
             <p className="break-words text-xs text-muted-foreground">{sugestao.por_que}</p>
@@ -78,7 +78,7 @@ export function AiSuggest({ tipo, texto, descrever, onUsar, impedimento }: Props
           {motivo && <p className="text-xs text-pegada-warning">{motivo}</p>}
           <div className="flex flex-wrap gap-2">
             {!motivo && (
-              <Button type="button" size="sm" disabled={ocupado} onClick={() => void usar()} className="text-xs">
+              <Button type="button" size="sm" variant="forte" disabled={ocupado} onClick={() => void usar()} className="text-xs">
                 Usar sugestão
               </Button>
             )}

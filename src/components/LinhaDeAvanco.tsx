@@ -5,6 +5,7 @@ import { Check } from 'lucide-react'
 import { fichaDoAvanco } from '@/lib/pegada/enderecos'
 import { ACTION_KIND_LABEL, type ActionItem, type ActionKind } from '@/types/execution'
 import { cn } from '@/lib/utils'
+import { ritmoEmPalavras, useRepeticao } from '@/lib/pegada/repeticao'
 
 interface Props {
   action: ActionItem
@@ -21,6 +22,7 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
   const espera = action.status === 'aguardando' || action.status === 'bloqueada'
   const hoje = (action.is_today_selected || action.is_next_step) && !feito && !cancelado
   const tipo = (action.kind || 'acao') as ActionKind
+  const repete = useRepeticao(action.recurrence_series_id, action.updated)
   const detalhe = [
     tipo !== 'acao' && ACTION_KIND_LABEL[tipo],
     cancelado && 'cancelado',
@@ -28,6 +30,7 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
     action.status === 'aguardando' &&
       action.follow_up_on &&
       `cobrar em ${action.follow_up_on.slice(8, 10)}/${action.follow_up_on.slice(5, 7)}`,
+    repete && !feito && !cancelado && `repete ${ritmoEmPalavras(repete)}`,
     com && `com ${com}`,
   ]
     .filter(Boolean)

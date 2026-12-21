@@ -12,7 +12,7 @@ import {
   ActionStatus,
   Project,
 } from '@/types/execution'
-import { actionService, CreateActionInput } from '@/services/actionService'
+import { actionService, CreateActionInput, notificarMudanca } from '@/services/actionService'
 import { projectService } from '@/services/projectService'
 import {
   Dialog,
@@ -40,6 +40,14 @@ import { StrategySelect } from '@/components/StrategySelect'
 import { StrategyModal } from '@/components/StrategyModal'
 import { Strategy, Wish } from '@/types/execution'
 import { wishService } from '@/services/wishService'
+import {
+  RITMOS,
+  type Ritmo,
+  repetirAvanco,
+  ritmoDaRegra,
+  ritmoEmPalavras,
+  useRepeticao,
+} from '@/lib/pegada/repeticao'
 import { useProjectStrategies } from '@/hooks/use-project-strategies'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import {
@@ -114,6 +122,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
       nextStep: `${uid}-action-next-step`,
       nextHelp: `${uid}-action-next-help`,
       responsibility: `${uid}-action-responsibility`,
+      repeat: `${uid}-action-repeat`,
       inheritedResponsibility: `${uid}-action-inherited-responsibility`,
       strategy: `${uid}-action-strategy`,
     }),
@@ -153,6 +162,13 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   const [directWishId, setDirectWishId] = useState('')
   const [persistedWishId, setPersistedWishId] = useState('')
   const [wishes, setWishes] = useState<Wish[]>([])
+  // Repetição: o ritmo gravado quando o modal abriu e a escolha em memória.
+  const regraGravada = useRepeticao(isOpen ? actionToEdit?.recurrence_series_id : null, isOpen)
+  const ritmoGravado: Ritmo = ritmoDaRegra(regraGravada)
+  const [ritmo, setRitmo] = useState<Ritmo>('nao')
+  useEffect(() => {
+    if (isOpen) setRitmo(ritmoGravado)
+  }, [isOpen, ritmoGravado])
   useEffect(() => {
     if (!isOpen) return
     let vivo = true
@@ -642,13 +658,29 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         description: description,
       }
 
+      let salvoId = actionToEdit?.id ?? ''
       if (actionToEdit) {
         await actionService.update(actionToEdit.id, payload)
-        toast({ title: 'Avanço atualizado' })
       } else {
-        await actionService.create(payload)
-        toast({ title: 'Avanço criado com sucesso' })
+        salvoId = (await actionService.create(payload)).id
       }
+      // A repetição vai depois: ela usa a data que acabou de ser salva.
+      if (ritmo !== 'outro' && ritmo !== ritmoGravado && salvoId) {
+        try {
+          await repetirAvanco(salvoId, ritmo)
+          notificarMudanca()
+        } catch (errRitmo: unknown) {
+          toast({
+            variant: 'destructive',
+            title: 'O avanço foi salvo, mas a repetição não',
+            description: errRitmo instanceof Error ? errRitmo.message : 'Tente de novo.',
+          })
+          onSaved?.()
+          onClose()
+          return
+        }
+      }
+      toast({ title: actionToEdit ? 'Avanço atualizado' : 'Avanço criado com sucesso' })
 
       onSaved?.()
       onClose()
@@ -1189,6 +1221,41 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               setPlannedError(null)
             }}
           />
+
+          {/* Repetição: uma escolha só. Ao concluir a vez, a próxima nasce sozinha. */}
+          <div className="space-y-1.5">
+            <Label htmlFor={ids.repeat} className="text-xs uppercase tracking-wider text-muted-foreground">
+              Repetir
+            </Label>
+            <Select
+              value={ritmo}
+              onValueChange={(v) => setRitmo(v as Ritmo)}
+              disabled={isSaving || status === 'feita' || status === 'cancelada'}
+            >
+              <SelectTrigger id={ids.repeat} className="min-h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="border-border bg-popover text-popover-foreground">
+                {RITMOS.map((r) => (
+                  <SelectItem key={r.valor} value={r.valor} className="min-h-11">
+                    {r.nome}
+                  </SelectItem>
+                ))}
+                {ritmoGravado === 'outro' && regraGravada && (
+                  <SelectItem value="outro" className="min-h-11">
+                    Como está: {ritmoEmPalavras(regraGravada)}
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+            <span className="block text-[11px] text-muted-foreground">
+              {ritmo === 'nao'
+                ? 'Para uma rotina: escolha o ritmo e pronto.'
+                : planned.date
+                  ? 'Conta a partir da data do planejamento. Ao concluir, a próxima vez aparece sozinha.'
+                  : 'Começa hoje. Ao concluir, a próxima vez aparece sozinha.'}
+            </span>
+          </div>
 
           {/* FATIA 4B2 — ESTRATÉGIA (opcional), local ao Resultado do formulário.
              Sem Resultado: sem seletor, escolha limpa (nunca herda/inferir).

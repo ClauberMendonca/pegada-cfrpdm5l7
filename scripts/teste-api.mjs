@@ -664,6 +664,57 @@ async function main() {
     body: { command: 'activate', expected_lifecycle_version: serie.json?.series?.lifecycle_version ?? 0, expected_source_updated: avRReg.json?.updated, expected_revision: serie.json?.series?.revision ?? 1 },
   })
   confere('a série com vontade é adotada sem divergir do avanço', ativa.status === 200, ativa)
+  {
+  // --- Repetição: o avanço vira rotina e a próxima vez nasce sozinha ---
+  const reg = (id) => http('GET', '/api/collections/actions/records/' + id, { token: t })
+  const rot = await op('criar_avanco', { titulo: 'Regar as plantas', tipo: 'acao', vontade_id: vontId })
+  const rotId = rot.json?.resultado?.avanco_id
+  const rep = await op('repetir_avanco', { avanco_id: rotId, frequencia: 'dia' })
+  const rotReg = await reg(rotId)
+  confere(
+    'repetir um avanço sem data marca a primeira vez para hoje',
+    rep.status === 200 && rep.json?.resultado?.repete?.ritmo === 'todo dia' && rotReg.json?.planned_date?.length === 10 && rotReg.json?.recurrence_ordinal === 1,
+    rep,
+  )
+  const hojeRot = rotReg.json?.planned_date
+  const conc = await op('concluir_avanco', { avanco_id: rotId })
+  const prox = conc.json?.resultado?.proxima
+  const proxReg = await reg(prox?.avanco_id)
+  const amanha = new Date(Date.parse(hojeRot + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)
+  confere(
+    'concluir a vez cria a próxima no dia seguinte, com a mesma ligação',
+    conc.status === 200 && prox?.data_planejada === amanha && proxReg.json?.wish_id === vontId && proxReg.json?.recurrence_ordinal === 2 && proxReg.json?.title === 'Regar as plantas' && proxReg.json?.status === 'pronta',
+    { conc, proxReg },
+  )
+  const verProx = await op('ver_avanco', { avanco_id: prox?.avanco_id })
+  confere('ver o avanço diz o ritmo da repetição', JSON.stringify(verProx.json).includes('todo dia'), verProx)
+  const desf = await http('POST', '/backend/v1/pegada/desfazer/' + conc.json?.evento_id, { token: t })
+  const proxDesf = await reg(prox?.avanco_id)
+  confere('desfazer a conclusão reabre a vez e cancela a próxima', desf.status === 200 && proxDesf.json?.status === 'cancelada' && (await reg(rotId)).json?.status === 'pronta', desf)
+  const conc2 = await op('concluir_avanco', { avanco_id: rotId })
+  const prox2 = conc2.json?.resultado?.proxima
+  confere('concluir de novo cria outra próxima vez', conc2.status === 200 && prox2?.avanco_id && prox2.avanco_id !== prox?.avanco_id, conc2)
+  const pula = await op('cancelar_avanco', { avanco_id: prox2?.avanco_id })
+  const prox3 = pula.json?.resultado?.proxima
+  const depois = new Date(Date.parse(amanha + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)
+  confere('cancelar uma vez da rotina pula para a seguinte', pula.status === 200 && prox3?.data_planejada === depois, pula)
+  const troca = await op('repetir_avanco', { avanco_id: prox3?.avanco_id, frequencia: 'semana', a_cada: 2, dias_semana: [1, 4] })
+  confere('trocar o ritmo de uma rotina', troca.status === 200 && /a cada 2 semanas, em segunda e quinta/.test(troca.json?.resultado?.repete?.ritmo || ''), troca)
+  const mapaRot = await op('ver_mapa')
+  confere('o mapa marca a vez aberta como rotina', (mapaRot.json?.resultado?.vontades || []).find((v) => v.id === vontId)?.avancos?.find((a) => a.id === prox3?.avanco_id)?.rotina === true, mapaRot)
+  const para = await op('repetir_avanco', { avanco_id: prox3?.avanco_id, frequencia: 'nao' })
+  const conc3 = await op('concluir_avanco', { avanco_id: prox3?.avanco_id })
+  confere('parar a repetição: concluir não cria mais nada', para.status === 200 && conc3.status === 200 && !conc3.json?.resultado?.proxima, conc3)
+  const uteis = await op('criar_avanco', { titulo: 'Ler o diário', tipo: 'acao', data_planejada: '2027-01-02' })
+  const repUteis = await op('repetir_avanco', { avanco_id: uteis.json?.resultado?.avanco_id, frequencia: 'dias_uteis' })
+  confere('dias úteis num sábado: a primeira vez vai para segunda', repUteis.status === 200 && repUteis.json?.resultado?.data_planejada === '2027-01-04' && repUteis.json?.resultado?.repete?.ritmo === 'nos dias úteis', repUteis)
+  const mensal = await op('criar_avanco', { titulo: 'Pagar o aluguel', tipo: 'acao', data_planejada: '2027-01-31' })
+  await op('repetir_avanco', { avanco_id: mensal.json?.resultado?.avanco_id, frequencia: 'mes' })
+  const concM = await op('concluir_avanco', { avanco_id: mensal.json?.resultado?.avanco_id })
+  confere('rotina mensal no dia 31 cai no último dia de fevereiro', concM.json?.resultado?.proxima?.data_planejada === '2027-02-28', concM)
+  const ruim = await op('repetir_avanco', { avanco_id: rotId, frequencia: 'semana', dias_semana: [9] })
+  confere('ritmo inválido é recusado', ruim.status >= 400, ruim)
+  }
   const desligaD = await op('ligar_avanco', { avanco_id: avDId, vontade_id: '' })
   confere('desligar da vontade deixa o avanço livre', desligaD.status === 200 && desligaD.json?.resultado?.fio?.sem_fio === true, desligaD)
   // Excluir manda para a Lixeira, com o que está embaixo. De lá, restaura ou apaga de vez.

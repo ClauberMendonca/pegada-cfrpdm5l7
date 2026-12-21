@@ -294,7 +294,10 @@ export const TodayPage: React.FC = () => {
               <ul className="overflow-hidden rounded-[20px] border border-border bg-card">
                 {tambemHoje.map((action, i) => {
                   const feito = action.status === 'feita'
-                  const resultado = resolveProject(action)?.title
+                  const resultado =
+                    resolveProject(action)?.title ||
+                    action.expand?.wish_id?.title ||
+                    action.expand?.responsibility_id?.title
                   const expandida = aberta === action.id && !feito
                   return (
                     <li key={action.id} className={cn(i > 0 && 'border-t border-border')} data-linha-de-hoje>

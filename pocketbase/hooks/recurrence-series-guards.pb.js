@@ -321,37 +321,11 @@ onRecordValidate((e) => {
     }
     rec.set('revision', 1)
   } else {
-    // Sem comando próprio ainda: rule/template/revision não mudam fora de draft.
-    // Comparação de mudança é por CHAVES/valores essenciais (wrapper não tem
-    // JSON.stringify estável entre pools).
+    // A regra e o modelo podem mudar depois do rascunho: é o que a operação
+    // repetir_avanco faz quando a pessoa troca o ritmo ou para a repetição.
+    // A API comum da coleção segue fechada; a revisão continua fixa em 1.
     const orig = rec.original()
-    const persistedStatus = orig.getString('status')
     const revisionChanged = rec.getInt('revision') !== orig.getInt('revision')
-    const sameText = (a, b) => {
-      const ta = a === null || a === undefined ? '' : String(a)
-      const tb = b === null || b === undefined ? '' : String(b)
-      return ta === tb
-    }
-    let ruleChanged = true
-    let tplChanged = true
-    try {
-      ruleChanged = !sameText(
-        JSON.stringify(plainObjectOrNull(orig.get('rule')) || {}),
-        JSON.stringify(ruleObj),
-      )
-      tplChanged = !sameText(
-        JSON.stringify(plainObjectOrNull(orig.get('template')) || {}),
-        JSON.stringify(tpl),
-      )
-    } catch (_) {
-      ruleChanged = true
-      tplChanged = true
-    }
-    if (persistedStatus !== 'draft' && (ruleChanged || tplChanged || revisionChanged)) {
-      throw new BadRequestError(
-        'Regra/template/revisão da série só podem mudar em draft (nenhum comando de edição existe ainda).',
-      )
-    }
     if (revisionChanged) {
       throw new BadRequestError('Revisão da série não pode mudar nesta fundação (fica em 1).')
     }

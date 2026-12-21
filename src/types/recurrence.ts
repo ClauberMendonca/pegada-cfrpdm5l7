@@ -205,6 +205,8 @@ export type RecurrenceSeriesTemplate = {
   context: EntityContextLike
   project_id?: string
   responsibility_id?: string
+  /** Vontade direta do avanço sem resultado (nunca junto com responsibility_id). */
+  wish_id?: string
   strategy_id?: string
 }
 

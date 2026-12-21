@@ -13,7 +13,7 @@
 //    SEMPRE draft (valor omitido não ativa), rule JSON objeto regra v1 validada
 //    pelo avaliador puro 6A2 (recurrence-calendar.validateRule) + fuso nativo
 //    (recurrence-timezone.resolveTimezone), template JSON objeto com EXATAMENTE
-//    version:1 e APENAS title/description/context/project_id/responsibility_id/
+//    version:1 e APENAS title/description/context/project_id/responsibility_id/wish_id/
 //    strategy_id (título simples obrigatório; pais existentes do mesmo dono e
 //    contexto; strategy só com project_id compatível e ativa; responsibility
 //    direta somente sem Resultado), revision inteiro positivo (criação sem
@@ -180,6 +180,7 @@ onRecordValidate((e) => {
     'context',
     'project_id',
     'responsibility_id',
+    'wish_id',
     'strategy_id',
   ]
   for (let i = 0; i < tplKeys.length; i += 1) {
@@ -213,6 +214,26 @@ onRecordValidate((e) => {
   const projectId = tpl.project_id ? String(tpl.project_id) : ''
   const responsibilityId = tpl.responsibility_id ? String(tpl.responsibility_id) : ''
   const strategyId = tpl.strategy_id ? String(tpl.strategy_id) : ''
+  const wishId = tpl.wish_id ? String(tpl.wish_id) : ''
+  if (wishId && (projectId || responsibilityId)) {
+    throw new BadRequestError(
+      'Vontade direta do template só existe sem Resultado e sem Responsabilidade direta.',
+    )
+  }
+  if (wishId) {
+    let wish = null
+    try {
+      wish = e.app.findRecordById('wishes', wishId)
+    } catch (_) {
+      throw new BadRequestError('Vontade do template inválida.')
+    }
+    if (wish.getString('user_id') !== userId) {
+      throw new ForbiddenError('Vontade do template pertence a outro usuário.')
+    }
+    if (wish.getString('context') !== tpl.context) {
+      throw new BadRequestError('Contexto do template difere do contexto da Vontade.')
+    }
+  }
 
   if (projectId) {
     let project = null
@@ -287,7 +308,7 @@ onRecordValidate((e) => {
   }
 
   // --- status/revision: criação SEMPRE draft, revision inicial/fixa em 1 ---
-  const isNew = rec.id === '' || rec.original() === null
+  const isNew = typeof rec.isNew === 'function' ? rec.isNew() : rec.id === '' || rec.original() === null
   const status = rec.getString('status')
   if (isNew) {
     if (status !== '' && status !== 'draft') {

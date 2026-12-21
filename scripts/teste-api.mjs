@@ -645,6 +645,25 @@ async function main() {
   confere('ligar a um resultado solta a vontade direta', paraRes.status === 200 && paraResReg.json?.wish_id === '' && paraResReg.json?.project_id === livreId, paraResReg)
   const soltaD = await op('ligar_avanco', { avanco_id: avDId, resultado_id: '', vontade_id: vontId })
   confere('sair do resultado e voltar para a vontade', soltaD.status === 200 && soltaD.json?.resultado?.fio?.apoio === 'vontade', soltaD)
+  // A rotina (série recorrente) leva a vontade do avanço de origem no seu modelo.
+  const avR = await op('criar_avanco', { titulo: 'Praticar escalas', tipo: 'acao', vontade_id: vontId, data_planejada: emDias(1) })
+  const avRId = avR.json?.resultado?.avanco_id
+  const avRReg = await http('GET', '/api/collections/actions/records/' + avRId, { token: t })
+  const serie = await http('POST', '/backend/v1/recurrence/series', {
+    token: t,
+    body: {
+      source_action_id: avRId,
+      expected_source_updated: avRReg.json?.updated,
+      rule: { version: 1, mode: 'calendar', start_date: emDias(1), timezone: 'America/Sao_Paulo', end: { kind: 'never' }, repeat: { unit: 'day', interval: 1 } },
+    },
+  })
+  const tplR = serie.json?.series?.template || {}
+  confere('a série recorrente guarda a vontade do avanço de origem', serie.status < 300 && tplR.wish_id === vontId && !tplR.responsibility_id, serie)
+  const ativa = await http('POST', '/backend/v1/recurrence/series/' + serie.json?.series?.id + '/state', {
+    token: t,
+    body: { command: 'activate', expected_lifecycle_version: serie.json?.series?.lifecycle_version ?? 0, expected_source_updated: avRReg.json?.updated, expected_revision: serie.json?.series?.revision ?? 1 },
+  })
+  confere('a série com vontade é adotada sem divergir do avanço', ativa.status === 200, ativa)
   const desligaD = await op('ligar_avanco', { avanco_id: avDId, vontade_id: '' })
   confere('desligar da vontade deixa o avanço livre', desligaD.status === 200 && desligaD.json?.resultado?.fio?.sem_fio === true, desligaD)
   // Excluir manda para a Lixeira, com o que está embaixo. De lá, restaura ou apaga de vez.

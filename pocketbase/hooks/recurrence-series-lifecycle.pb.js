@@ -286,6 +286,8 @@ routerAdd('POST', '/backend/v1/recurrence/series/{seriesId}/state', (e) => {
             )
           }
           // ===== ADOÇÃO ATÔMICA (seção 3) =====
+          // adoptSource preenche o objeto recebido: ele precisa existir antes.
+          result = {}
           adoptSource(txApp, series, userId, expectedSourceUpdated, expectedRevision, result)
           // adoptSource define result em caso de sucesso; falha interrompe a
           // transação com 409/500 e o rollback reverte toda a adoção.
@@ -615,6 +617,10 @@ routerAdd('POST', '/backend/v1/recurrence/series/{seriesId}/state', (e) => {
     if (projResponsibilityId !== '') {
       projection.responsibility_id = String(projResponsibilityId)
     }
+    const projWishId = sourceRec.getString('wish_id')
+    if (projWishId !== '') {
+      projection.wish_id = String(projWishId)
+    }
     const projStrategyId = sourceRec.getString('strategy_id')
     if (projStrategyId !== '') {
       projection.strategy_id = String(projStrategyId)
@@ -642,7 +648,18 @@ routerAdd('POST', '/backend/v1/recurrence/series/{seriesId}/state', (e) => {
     // configuração silenciosamente.
     let templateDiverged = false
     try {
-      templateDiverged = JSON.stringify(projection) !== JSON.stringify(templateObj)
+      // Chaves em ordem: o JSON persistido não guarda a ordem de inserção.
+      const emOrdem = (o) => {
+        const plano = JSON.parse(JSON.stringify(o))
+        const saida = {}
+        Object.keys(plano)
+          .sort()
+          .forEach((k) => {
+            saida[k] = plano[k]
+          })
+        return JSON.stringify(saida)
+      }
+      templateDiverged = emOrdem(projection) !== emOrdem(templateObj)
     } catch (_) {
       templateDiverged = true
     }

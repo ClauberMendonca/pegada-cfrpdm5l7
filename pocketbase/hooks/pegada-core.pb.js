@@ -25,6 +25,10 @@ function pegadaRota(e) {
 
   'use strict'
 
+  // Regras AI-first escritas em TypeScript (pocketbase/src/metodo-ai.ts),
+  // compiladas por `pnpm build:servidor`. É um .js comum: o require funciona.
+  var ai = require(__hooks + '/lib/gerado/metodo-ai.js')
+
   var VERSION = '0.1.0'
   var MAX_ACTIVE_RESULTS = 7
   var REF_ELEMENTS = ['responsabilidade', 'resultado', 'estrategia', 'avanco']
@@ -408,8 +412,10 @@ function pegadaRota(e) {
           avancos.push(lista[i])
         }
     }
-    if (elemento === 'vontade')
+    if (elemento === 'vontade') {
       projetos = todos(app, 'projects', 'user_id = {:u} && wish_id = {:id}', { u: userId, id: id })
+      juntaAvancos(todos(app, 'actions', 'user_id = {:u} && wish_id = {:id}', { u: userId, id: id }))
+    }
     if (elemento === 'responsabilidade') {
       projetos = todos(app, 'projects', 'user_id = {:u} && responsibility_id = {:id}', { u: userId, id: id })
       juntaAvancos(todos(app, 'actions', 'user_id = {:u} && responsibility_id = {:id}', { u: userId, id: id }))
@@ -528,6 +534,8 @@ function pegadaRota(e) {
     var strategy = get('strategies', action.getString('strategy_id'))
     var directResp =
       action.getString('user_id') === viewer ? get('responsibilities', action.getString('responsibility_id')) : null
+    var directWish =
+      action.getString('user_id') === viewer ? get('wishes', action.getString('wish_id')) : null
     // De onde o resultado nasce é de cada um: quem participa de um resultado
     // de outra pessoa vê o SEU porquê, nunca o do dono.
     var origem = result
@@ -537,17 +545,19 @@ function pegadaRota(e) {
       origem = cache[vk]
     }
     var resp = result ? (origem ? get('responsibilities', origem.getString('responsibility_id')) : null) : directResp
-    var wish = result && origem ? get('wishes', origem.getString('wish_id')) : null
+    var wish = result ? (origem ? get('wishes', origem.getString('wish_id')) : null) : directWish
     var parts = ['Faço "' + title + '"']
     if (strategy) parts.push('pela estratégia "' + strategy.getString('title') + '"')
     if (result) {
       parts.push('para alcançar "' + result.getString('title') + '"')
       if (wish) parts.push('realizando a vontade "' + wish.getString('title') + '"')
       else if (resp) parts.push('sustentando "' + resp.getString('title') + '"')
+    } else if (wish) {
+      parts.push('para realizar a vontade "' + wish.getString('title') + '"')
     } else if (resp) {
       parts.push('para sustentar "' + resp.getString('title') + '"')
     }
-    var semFio = !result && !resp
+    var semFio = !result && !resp && !wish
     if (!semFio && purpose) {
       var p = purpose.replace(/[.\s]+$/, '')
       parts.push('porque ' + p.charAt(0).toLowerCase() + p.slice(1))
@@ -586,6 +596,8 @@ function pegadaRota(e) {
       data_planejada: a.getString('planned_date'),
       hora_planejada: a.getString('planned_time'),
       aguardando: a.getString('waiting_for'),
+      esperando_desde: a.getString('waiting_since'),
+      cobrar_em: a.getString('follow_up_on'),
       rastro: a.getString('trail'),
       fio: fioOf(app, a, purpose, cache, viewer),
     }
@@ -690,6 +702,20 @@ function pegadaRota(e) {
       : current
         ? current.getString('responsibility_id')
         : ''
+    var wishId = has(input, 'vontade_id')
+      ? str(input.vontade_id)
+      : current
+        ? current.getString('wish_id')
+        : ''
+    // Pedir uma ligação nova troca a outra: quem liga a uma Responsabilidade
+    // sai da Vontade, e vice-versa.
+    if (has(input, 'responsabilidade_id') && respId && !has(input, 'vontade_id')) wishId = ''
+    if (has(input, 'vontade_id') && wishId && !has(input, 'responsabilidade_id')) respId = ''
+    if (respId && wishId)
+      throw rule(
+        'VONTADE_E_RESPONSABILIDADE',
+        'Um avanço sem resultado nasce de uma Vontade ou de uma Responsabilidade, nunca das duas.',
+      )
 
     var strategy = null
     if (strategyId) {
@@ -717,9 +743,13 @@ function pegadaRota(e) {
       result = findResultado(app, projectId, userId, 'Resultado')
       context = result.getString('context')
       respId = '' // a responsabilidade é herdada do resultado
+      wishId = '' // e a vontade também
     } else if (respId) {
       var resp = findOwned(app, 'responsibilities', respId, userId, 'Responsabilidade')
       context = resp.getString('context')
+    } else if (wishId) {
+      var wishRec = findOwned(app, 'wishes', wishId, userId, 'Vontade')
+      context = wishRec.getString('context')
     }
     if (!context) {
       var c = str(input.contexto)
@@ -730,6 +760,7 @@ function pegadaRota(e) {
       project_id: projectId,
       strategy_id: projectId ? strategyId : '',
       responsibility_id: respId,
+      wish_id: wishId,
       context: context,
     }
   }
@@ -769,6 +800,7 @@ function pegadaRota(e) {
           compromissos: [],
           vencendo: [],
           para_hoje: [],
+          cobrar_hoje: [],
         }
         for (var i = 0; i < open.length; i++) {
           var v = actionView(app, open[i], purpose, cache)
@@ -777,6 +809,16 @@ function pegadaRota(e) {
           else if (v.prazo && v.prazo <= today && !v.para_hoje) out.vencendo.push(v)
           else out.para_hoje.push(v)
         }
+        // Esperas cuja data de cobrar chegou: o que pedir hoje a alguém.
+        var aCobrar = app.findRecordsByFilter(
+          'actions',
+          "user_id = {:u} && status = 'aguardando' && follow_up_on != '' && follow_up_on <= {:d}",
+          'follow_up_on',
+          50,
+          0,
+          { u: ctx.userId, d: today },
+        )
+        for (var c = 0; c < aCobrar.length; c++) out.cobrar_hoje.push(actionView(app, aCobrar[c], purpose, cache))
         out.capturas_pendentes = app.findRecordsByFilter(
           'captures',
           "user_id = {:u} && status = 'pendente'",
@@ -870,7 +912,7 @@ function pegadaRota(e) {
         for (var i = 0; i < openActions.length; i++) {
           var pid = openActions[i].getString('project_id')
           if (pid) countBy[pid] = (countBy[pid] || 0) + 1
-          else if (!openActions[i].getString('responsibility_id')) semFio++
+          else if (!openActions[i].getString('responsibility_id') && !openActions[i].getString('wish_id')) semFio++
         }
         // Progresso de cada resultado e os avanços abertos de cada estratégia.
         var doneActions = app
@@ -888,6 +930,7 @@ function pegadaRota(e) {
         // Avanços sem resultado: os que sustentam uma responsabilidade (rotinas
         // e avulsos) e os livres, que não têm ligação nenhuma e são legítimos.
         var openByResp = {}
+        var openByWish = {}
         var openFree = []
         for (var o = 0; o < openActions.length; o++) {
           var oa = openActions[o]
@@ -911,9 +954,11 @@ function pegadaRota(e) {
           var sid = oa.getString('strategy_id')
           var opid = oa.getString('project_id')
           var orid = oa.getString('responsibility_id')
+          var owid = oa.getString('wish_id')
           if (sid) (openByStrategy[sid] = openByStrategy[sid] || []).push(item)
           else if (opid) (openLoose[opid] = openLoose[opid] || []).push(item)
           else if (orid) (openByResp[orid] = openByResp[orid] || []).push(item)
+          else if (owid) (openByWish[owid] = openByWish[owid] || []).push(item)
           else openFree.push(item)
         }
         var resultsOut = results.map(function (r) {
@@ -953,7 +998,7 @@ function pegadaRota(e) {
               titulo: r.getString('title'),
               contexto: r.getString('context'),
               descricao: r.getString('description'),
-              avancos: [],
+              avancos: openByWish[r.id] || [],
             }
           }),
           resultados: resultsOut,
@@ -1052,7 +1097,7 @@ function pegadaRota(e) {
         } catch (_) {}
         var esperas = app.findRecordsByFilter(
           'actions',
-          "user_id = {:u} && kind = 'espera' && status != 'feita' && status != 'cancelada'",
+          "user_id = {:u} && status != 'feita' && status != 'cancelada' && (kind = 'espera' || status = 'aguardando')",
           'created',
           0,
           0,
@@ -1128,8 +1173,10 @@ function pegadaRota(e) {
               id: a.id,
               titulo: a.getString('title'),
               aguardando: a.getString('waiting_for'),
-              desde: String(a.get('created')).slice(0, 10),
-              pergunta: 'Preciso cobrar alguém?',
+              desde: a.getString('waiting_since') || String(a.get('created')).slice(0, 10),
+              cobrar_em: a.getString('follow_up_on'),
+              para_cobrar: ai.esperaParaCobrar(a.getString('follow_up_on'), todayFor(app, u)),
+              pergunta: a.getString('follow_up_on') ? 'Já é hora de cobrar?' : 'Preciso cobrar alguém? Quando?',
             }
           }),
           passados_adiante: passados.map(function (a) {
@@ -1248,7 +1295,7 @@ function pegadaRota(e) {
           f.push(str(input.tipo) === 'acao' ? "(kind = 'acao' || kind = '')" : 'kind = {:k}')
           p.k = str(input.tipo)
         }
-        if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = ''")
+        if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = '' && wish_id = ''")
         var list = ctx.app.findRecordsByFilter(
           'actions',
           f.join(' && '),
@@ -1479,7 +1526,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Criar avanço',
       description:
-        'Cria um avanço de um dos seis tipos (acao, compromisso, estudo, reflexao, ideia, espera). Ligue-o a uma estratégia, a um resultado ou, nas rotinas, a uma responsabilidade, para que ele carregue o porquê. Sem ligação ele fica livre. Espera exige "aguardando" (de quem ou o quê).',
+        'Cria um avanço de um dos seis tipos (acao, compromisso, estudo, reflexao, ideia, espera). Ligue-o a uma estratégia, a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. Espera exige "aguardando" (de quem ou o quê) e aceita cobrar_em (quando cobrar).',
       schema: {
         type: 'object',
         required: ['titulo', 'tipo'],
@@ -1492,12 +1539,17 @@ function pegadaRota(e) {
             type: 'string',
             description: 'só para avanço sem resultado (rotina de sustentação)',
           },
+          vontade_id: {
+            type: 'string',
+            description: 'só para avanço sem resultado: a Vontade que ele ajuda a construir',
+          },
           contexto: S_CTX,
           descricao: { type: 'string', maxLength: 5000 },
           prazo: S_DATE,
           data_planejada: S_DATE,
           hora_planejada: { type: 'string', description: 'HH:mm' },
           aguardando: { type: 'string', description: 'para Espera: de quem ou do quê' },
+          cobrar_em: { type: 'string', description: 'para Espera: quando cobrar (AAAA-MM-DD)' },
           para_hoje: { type: 'boolean' },
           principal: { type: 'boolean', description: 'torna este o avanço principal do dia' },
           responsavel_id: {
@@ -1531,6 +1583,15 @@ function pegadaRota(e) {
         var plannedDate = str(input.data_planejada)
         if (plannedDate && !isDate(plannedDate))
           throw rule('DATA_INVALIDA', 'data_planejada deve ser AAAA-MM-DD.')
+        if (kind !== 'espera' && str(input.cobrar_em))
+          throw rule('COBRAR_SEM_ESPERA', 'cobrar_em só vale para um avanço do tipo espera.')
+        var datas = ai.datasDaEspera(
+          { waiting_since: '', follow_up_on: '' },
+          kind === 'espera',
+          has(input, 'cobrar_em') ? str(input.cobrar_em) : undefined,
+          todayFor(ctx.app, ctx.userId),
+        )
+        if (!datas.ok) throw rule(datas.codigo, datas.mensagem)
         var tz = ''
         if (plannedDate) {
           try {
@@ -1547,12 +1608,15 @@ function pegadaRota(e) {
           project_id: links.project_id,
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
+          wish_id: links.wish_id || undefined,
           description: str(input.descricao) || undefined,
           deadline: str(input.prazo) || undefined,
           planned_date: plannedDate || undefined,
           planned_time: plannedDate ? str(input.hora_planejada) || undefined : undefined,
           planned_timezone: plannedDate ? tz : undefined,
           waiting_for: str(input.aguardando) || undefined,
+          waiting_since: datas.valor.waiting_since || undefined,
+          follow_up_on: datas.valor.follow_up_on || undefined,
           is_next_step: input.principal === true,
           is_today_selected: input.principal === true || input.para_hoje === true,
           user_id: paraOutro || undefined,
@@ -1584,7 +1648,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Editar avanço',
       description:
-        'Muda título, tipo, descrição, prazo, data planejada ou "aguardando" de um avanço. Para mudar a ligação use ligar_avanco.',
+        'Muda título, tipo, descrição, prazo, data planejada, "aguardando" ou cobrar_em (Espera) de um avanço. Para mudar a ligação use ligar_avanco.',
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -1597,6 +1661,7 @@ function pegadaRota(e) {
           data_planejada: { type: 'string', description: "AAAA-MM-DD ou '' para limpar" },
           hora_planejada: { type: 'string', description: "HH:mm ou ''" },
           aguardando: { type: 'string' },
+          cobrar_em: { type: 'string', description: "para Espera: AAAA-MM-DD, ou '' para limpar" },
         },
       },
       run: function (ctx, input) {
@@ -1638,6 +1703,20 @@ function pegadaRota(e) {
             'Uma Espera precisa dizer de quem ou do quê você está aguardando.',
           )
         if (kind === 'espera' && a.getString('status') === 'pronta') patch.status = 'aguardando'
+        var esperando = (patch.status || a.getString('status')) === 'aguardando'
+        if (!esperando && str(input.cobrar_em))
+          throw rule('COBRAR_SEM_ESPERA', 'cobrar_em só vale para um avanço em espera.')
+        if (esperando || has(input, 'cobrar_em')) {
+          var datas = ai.datasDaEspera(
+            { waiting_since: a.getString('waiting_since'), follow_up_on: a.getString('follow_up_on') },
+            esperando,
+            has(input, 'cobrar_em') ? str(input.cobrar_em) : undefined,
+            todayFor(ctx.app, ctx.userId),
+          )
+          if (!datas.ok) throw rule(datas.codigo, datas.mensagem)
+          patch.waiting_since = datas.valor.waiting_since
+          patch.follow_up_on = datas.valor.follow_up_on
+        }
         ctx.update(a, patch)
         return { resumo: 'Editou o avanço ' + label(a), avanco_id: a.id }
       },
@@ -1648,7 +1727,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Ligar avanço (dar o fio)',
       description:
-        "Liga um avanço a uma estratégia, a um resultado ou, para rotinas sem resultado, a uma responsabilidade. Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela.",
+        "Liga um avanço a uma estratégia, a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade. Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela.",
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -1657,6 +1736,7 @@ function pegadaRota(e) {
           resultado_id: S_ID,
           estrategia_id: S_ID,
           responsabilidade_id: S_ID,
+          vontade_id: { type: 'string', description: 'só para avanço sem resultado: a Vontade que ele ajuda a construir' },
         },
       },
       run: function (ctx, input) {
@@ -1674,6 +1754,7 @@ function pegadaRota(e) {
           project_id: links.project_id,
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
+          wish_id: links.wish_id,
           context: links.context,
         })
         var fio = fioOf(ctx.app, a, purposeOf(ctx.app, ctx.userId))
@@ -1889,7 +1970,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Mudar a situação de um avanço',
       description:
-        "Marca um avanço aberto como 'pronta', 'em_andamento', 'aguardando' ou 'bloqueada' (com motivo). Para concluir use concluir_avanco; para cancelar, cancelar_avanco.",
+        "Marca um avanço aberto como 'pronta', 'em_andamento', 'aguardando' ou 'bloqueada' (com motivo). Em 'aguardando', diga de quem (motivo) e, se souber, quando cobrar (cobrar_em). Para concluir use concluir_avanco; para cancelar, cancelar_avanco.",
       schema: {
         type: 'object',
         required: ['avanco_id', 'situacao'],
@@ -1897,6 +1978,7 @@ function pegadaRota(e) {
           avanco_id: S_ID,
           situacao: { type: 'string', enum: ['pronta', 'em_andamento', 'aguardando', 'bloqueada'] },
           motivo: { type: 'string', maxLength: 1000 },
+          cobrar_em: { type: 'string', description: "em 'aguardando': quando cobrar (AAAA-MM-DD)" },
         },
       },
       run: function (ctx, input) {
@@ -1914,6 +1996,17 @@ function pegadaRota(e) {
             throw rule('ESPERA_SEM_QUEM', 'Diga de quem ou do quê você está aguardando (motivo).')
           patch.waiting_for = why
         }
+        if (to !== 'aguardando' && str(input.cobrar_em))
+          throw rule('COBRAR_SEM_ESPERA', "cobrar_em só vale para a situação 'aguardando'.")
+        var datas = ai.datasDaEspera(
+          { waiting_since: a.getString('waiting_since'), follow_up_on: a.getString('follow_up_on') },
+          to === 'aguardando',
+          has(input, 'cobrar_em') ? str(input.cobrar_em) : undefined,
+          todayFor(ctx.app, ctx.userId),
+        )
+        if (!datas.ok) throw rule(datas.codigo, datas.mensagem)
+        patch.waiting_since = datas.valor.waiting_since
+        patch.follow_up_on = datas.valor.follow_up_on
         ctx.update(a, patch)
         return { resumo: 'Avanço ' + label(a) + ' → ' + to, avanco_id: a.id }
       },
@@ -2544,6 +2637,7 @@ function pegadaRota(e) {
       project_id: ['projects', false],
       strategy_id: ['strategies', false],
       responsibility_id: ['responsibilities', false],
+      wish_id: ['wishes', false],
     },
     progress_logs: { project_id: ['projects', false], action_id: ['actions', false] },
     time_entries: { project_id: ['projects', false], action_id: ['actions', false] },
@@ -3331,6 +3425,10 @@ function pegadaRota(e) {
       desfaz: ev.getString('undo_of') || null,
       desfeito_em: String(ev.get('undone_at') || '') || null,
       quando: String(ev.get('created')),
+      origem: ev.getString('origem') || null,
+      executado_por: ev.getString('executado_por') || null,
+      motivo: ev.getString('motivo') || null,
+      sessao: ev.getString('sessao') || null,
     }
   }
 
@@ -3672,6 +3770,11 @@ function pegadaRota(e) {
       }
     }
 
+    // De onde veio, quem executou, por quê e em qual conversa: vai para o
+    // evento do histórico. Na proposta confirmada, vale o que veio com o pedido.
+    var prov = ai.lerProveniencia(input, opts.proposal ? 'agente' : actor.type)
+    if (!prov.ok) throw rule(prov.codigo, prov.mensagem)
+
     // Agente fica pendente em dois casos: o que exclui ou envolve outra pessoa
     // (op.confirm), sempre; e as escolhas do método, quando ele só propõe.
     if (actor.type === 'agente' && !opts.confirmed) {
@@ -3732,6 +3835,10 @@ function pegadaRota(e) {
       ev.set('op', name)
       ev.set('summary', String(res.resumo || name).slice(0, 1000))
       ev.set('changes', ctx.changes)
+      if (prov.valor.origem) ev.set('origem', prov.valor.origem)
+      if (prov.valor.executado_por) ev.set('executado_por', prov.valor.executado_por)
+      if (prov.valor.motivo) ev.set('motivo', prov.valor.motivo)
+      if (prov.valor.sessao) ev.set('sessao', prov.valor.sessao)
       if (opts.batchId) ev.set('batch_id', opts.batchId)
       var doResultado = ctx.projectId || resultadoDasMudancas(tx, ctx.changes)
       if (doResultado) ev.set('project_id', doResultado)
@@ -4025,7 +4132,7 @@ function pegadaRota(e) {
         escopo: op.scope,
         escrita: !!op.write || !!op.registra,
         escolha_do_metodo: !!op.choice || typeof op.isChoice === 'function',
-        entrada: op.schema,
+        entrada: esquemaDe(op),
       }
     })
   }
@@ -4044,6 +4151,8 @@ function pegadaRota(e) {
     'HOJE: existe um único avanço principal por dia e poucos escolhidos para hoje. De manhã, leia ver_fio_de_hoje e ajude a escolher. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
+    'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
+    'ESPERANDO: ao mover algo para Esperando, diga de quem (aguardando) e pergunte quando cobrar (cobrar_em). De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
     'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
     'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app.',
@@ -4398,6 +4507,19 @@ function pegadaRota(e) {
     },
   }
 
+  /** Esquema de entrada anunciado: o da operação, mais a proveniência nas escritas. */
+  function esquemaDe(op) {
+    if (!op.write || !op.schema) return op.schema
+    var props = {}
+    var k
+    for (k in op.schema.properties || {}) props[k] = op.schema.properties[k]
+    for (k in ai.ESQUEMA_PROVENIENCIA) if (!props[k]) props[k] = ai.ESQUEMA_PROVENIENCIA[k]
+    var out = {}
+    for (k in op.schema) out[k] = op.schema[k]
+    out.properties = props
+    return out
+  }
+
   function mcpTools(actor) {
     var tools = opsFor(actor).map(function (n) {
       var op = OPS[n]
@@ -4406,7 +4528,7 @@ function pegadaRota(e) {
         name: n,
         title: op.title,
         description: op.description,
-        inputSchema: op.schema,
+        inputSchema: esquemaDe(op),
         annotations: {
           title: op.title,
           readOnlyHint: !op.write && !op.registra,

@@ -1,0 +1,4 @@
+{
+  "//": "Gerado por pnpm build:servidor a partir de pocketbase/src. CommonJS para a JSVM do PocketBase.",
+  "type": "commonjs"
+}

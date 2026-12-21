@@ -4,6 +4,7 @@
   "singleQuote": true,
   "ignorePatterns": [
     "dist",
+    "pocketbase/hooks/lib/gerado",
     "dist-ssr",
     "build",
     "coverage",

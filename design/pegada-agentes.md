@@ -48,7 +48,7 @@ Na tela **Agentes de IA** (`/agentes`, no menu do avatar) isso vira três escolh
 ## As três travas
 
 1. **Confirmação.** Excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. O servidor devolve `pendente: true` com o resumo do que vai acontecer ("Excluir resultado X, com 4 itens abaixo"). O agente mostra à pessoa e só então chama `decidir_proposta`. Sem o escopo `confirmar`, a pendência espera na Caixa do app. O servidor não tem como provar que a pessoa disse sim na conversa; por isso a confirmação é um passo separado, o histórico registra que foi o agente, e vale deixar o conector em "pedir aprovação" no próprio agente.
-2. **Histórico com desfazer.** Toda escrita vira um evento com antes e depois, no nome de quem fez. A pessoa desfaz no app; o agente desfaz o que ele mesmo fez ("desfaz").
+2. **Histórico com desfazer.** Toda escrita vira um evento com antes e depois, no nome de quem fez. A pessoa desfaz no app; o agente desfaz o que ele mesmo fez ("desfaz"). Cada evento guarda também de onde veio (`_origem`: pessoa_disse, agente_deduziu, importado ou app), quem executou o trabalho (`_executado_por`: pessoa, agente ou juntos), o motivo em uma linha (`_motivo`) e a conversa (`_sessao`). As ferramentas de escrita anunciam esses campos; o agente que não diz a origem fica sem origem, para o histórico não afirmar o que não sabe. É a base para mostrar à pessoa o que a dupla humano + IA fez.
 3. **O que não tem volta é só da pessoa.** Excluir de vez da Lixeira, mexer na conta e criar ou mudar agentes só acontecem no app.
 
 ## O método na conversa

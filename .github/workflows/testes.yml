@@ -28,6 +28,12 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
+      - name: Regras do servidor em TypeScript
+        run: pnpm test:servidor
+      - name: O JavaScript gerado do servidor está em dia
+        run: |
+          git diff --exit-code -- pocketbase/hooks/lib/gerado
+          test -z "$(git status --porcelain -- pocketbase/hooks/lib/gerado)" || { echo 'Rode pnpm build:servidor e envie o gerado.'; exit 1; }
 
       - name: Baixar o PocketBase
         run: |

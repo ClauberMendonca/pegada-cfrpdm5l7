@@ -62,7 +62,7 @@ export function OQueReavaliar({ actions, hoje }: Props) {
             detalhe={(a) =>
               [
                 a.waiting_for ? `esperando ${a.waiting_for}` : 'esperando',
-                a.status === 'aguardando' && a.planned_date ? `cobrar em ${dia(a.planned_date)}` : 'sem dia de cobrar',
+                a.status === 'aguardando' && a.follow_up_on ? `cobrar em ${dia(a.follow_up_on)}` : 'sem dia de cobrar',
               ].join(' · ')
             }
           />

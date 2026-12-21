@@ -115,7 +115,7 @@ export const TodayPage: React.FC = () => {
   const cobrarHoje = useMemo(
     () =>
       actions.filter(
-        (a) => a.status === 'aguardando' && Boolean(a.planned_date) && (a.planned_date as string) <= todayStr,
+        (a) => a.status === 'aguardando' && Boolean(a.follow_up_on) && (a.follow_up_on as string) <= todayStr,
       ),
     [actions, todayStr],
   )

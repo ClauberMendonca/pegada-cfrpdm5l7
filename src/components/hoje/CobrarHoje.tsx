@@ -36,14 +36,14 @@ export function CobrarHoje({ itens, hoje, proximaSugerida, ocupadoId, onChegou, 
       </div>
       <ul className="overflow-hidden rounded-[20px] border border-border bg-card">
         {itens.map((a, i) => {
-          const atrasado = Boolean(a.planned_date) && (a.planned_date as string) < hoje
+          const atrasado = Boolean(a.follow_up_on) && (a.follow_up_on as string) < hoje
           return (
             <li key={a.id} className={cn('space-y-2 px-4 py-3', i > 0 && 'border-t border-border')} data-linha-de-cobrar>
               <Link to={fichaDoAvanco(a.id)} className="flex min-w-0 flex-col gap-0.5">
                 <span className="break-words text-base font-medium leading-tight text-foreground">{a.title}</span>
                 <span className="text-[13px] text-muted-foreground">
                   {a.waiting_for ? `Esperando ${a.waiting_for}` : 'Esperando'}
-                  {atrasado && ` · era para cobrar em ${curto(a.planned_date as string)}`}
+                  {atrasado && ` · era para cobrar em ${curto(a.follow_up_on as string)}`}
                 </span>
               </Link>
               {adiando?.id === a.id ? (

@@ -4,6 +4,7 @@ Método de execução de vida e trabalho: cada passo do dia ligado ao resultado 
 
 - **Telas:** React 19, TypeScript, Vite, Tailwind e shadcn/ui (`src/`).
 - **Servidor:** PocketBase 0.28.4, com as regras do método em JavaScript (`pocketbase/hooks/`) e o esquema em migrations (`pocketbase/migrations/`).
+- **Regras novas em TypeScript:** `pocketbase/src/` compila (`pnpm build:servidor`) para `pocketbase/hooks/lib/gerado/`, que o núcleo carrega com `require`. O gerado vai no repositório e o teste confere que está em dia; os tipos de `pocketbase/src/tipos.ts` servem também às telas. Testes sem servidor: `pnpm test:servidor`.
 - **Uma API para tudo:** as telas (nível 0), a IA embutida (nível 1) e os agentes por MCP (nível 2) usam as mesmas operações em `/backend/v1/pegada/`.
 - **Hospedagem:** um único servidor no Fly.io serve a API e as telas. Há dois apps: o publicado (`fly.toml`) e a prévia, com base própria (`fly.previa.toml`).
 

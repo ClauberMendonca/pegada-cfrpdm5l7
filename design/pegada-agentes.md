@@ -8,7 +8,7 @@ A pessoa conversa com o agente dela e ele executa o método. O app é o painel: 
 
 **Como o Duet se liga.** Ele usa os conectores da conta Claude. Na conta, em Conectores, adiciona-se um conector personalizado com o endereço do servidor MCP do Pegada; em "Método de login" escolhe-se "Chave de API", enviada como `Authorization: Bearer`. A tela Agentes de IA mostra o passo a passo com o endereço e a chave. O Claude pede aprovação a cada ação até a pessoa marcar "Permitir sempre". Passos conferidos na [ajuda do Claude](https://support.claude.com/pt/articles/11175166-comecando-com-conectores-personalizados-usando-mcp-remoto); o plano gratuito aceita um conector personalizado.
 
-**O Pegada continua aberto.** Ele não se integra a um agente: expõe o método como ferramentas abertas (MCP). A tela oferece o Duet primeiro, e depois o ChatGPT e qualquer outro agente que fale MCP.
+**O Pegada continua aberto.** Ele não se integra a um agente: expõe o método como ferramentas abertas (MCP). Mas a tela Agentes de IA oferece só o Duet (decisão do Clauber no mesmo dia); o servidor aceita qualquer agente que fale MCP com uma chave válida.
 
 **O que falta confirmar no uso:** em que horários e canais o Duet manda mensagens por conta própria (o Hoje de manhã, o fechamento à noite).
 
@@ -18,7 +18,7 @@ A pessoa conversa com o agente dela e ele executa o método. O app é o painel: 
  Conversa com o agente             Pegada (um servidor só)
  ┌──────────────────────┐   MCP   ┌───────────────────────────────┐
  │ Claude Duet,         │ ──────▶ │ /backend/v1/pegada/mcp        │
- │ ChatGPT, outro       │  HTTPS  │   chave por agente + escopos  │
+ │ ou outro por MCP     │  HTTPS  │   chave por agente + escopos  │
  └──────────────────────┘         │   mesmas operações das telas  │
                                   │   pendências · histórico      │
  A pessoa, no app  ─────────────▶ │   desfazer · Lixeira          │

@@ -1,0 +1,20 @@
+/* TypeScript do servidor: compila pocketbase/src para os hooks do PocketBase.
+ * A JSVM do PocketBase (goja) roda ES2015 em CommonJS; por isso target ES2015,
+ * module CommonJS e nenhum import entre módulos em tempo de execução (só tipos). */
+{
+  "compilerOptions": {
+    "target": "ES2015",
+    "lib": ["ES2015"],
+    "module": "CommonJS",
+    "rootDir": "pocketbase/src",
+    "outDir": "pocketbase/hooks/lib/gerado",
+    "strict": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "removeComments": false,
+    "newLine": "lf",
+    "types": []
+  },
+  "include": ["pocketbase/src/**/*.ts"]
+}

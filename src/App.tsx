@@ -68,7 +68,7 @@ const ProtectedRoutes = () => {
             <Route path="/capturas" element={<Redireciona para="/caixa" />} />
             {/* Histórico com desfazer: o que a pessoa, a IA e os agentes fizeram. */}
             <Route path="/historico" element={<ActivityPage />} />
-            {/* Agentes de IA: ligar o Muse ou outro agente e dizer o que ele pode. */}
+            {/* Agentes de IA: ligar o Claude Duet ou outro agente e dizer o que ele pode. */}
             <Route path="/agentes" element={<AgentesPage />} />
             <Route path="/atividade" element={<Redireciona para="/historico" />} />
             {/* O Mapa é a casa dos cinco elementos: toda ficha mora embaixo dele. */}

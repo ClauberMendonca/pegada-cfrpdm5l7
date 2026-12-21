@@ -80,9 +80,15 @@ function editInput(data: UpdateActionInput): Record<string, unknown> | null {
   return Object.keys(out).length ? out : null
 }
 
-function statusOps(current: ActionItem, status: ActionStatus, reason?: string): LoteItem[] {
+function statusOps(
+  current: ActionItem,
+  status: ActionStatus,
+  reason?: string,
+  cobrarEm?: string,
+): LoteItem[] {
   const id = current.id
-  if (status === current.status) return []
+  // Já em Esperando, só o dia de cobrar muda: adiar a cobrança.
+  if (status === current.status && !(status === 'aguardando' && cobrarEm !== undefined)) return []
   if (status === 'feita')
     return [{ op: 'concluir_avanco', entrada: { avanco_id: id, rastro: reason } }]
   if (status === 'cancelada')
@@ -94,7 +100,12 @@ function statusOps(current: ActionItem, status: ActionStatus, reason?: string): 
   if (status !== 'pronta' || ops.length === 0) {
     ops.push({
       op: 'mudar_situacao_avanco',
-      entrada: { avanco_id: id, situacao: status, motivo: reason },
+      entrada: {
+        avanco_id: id,
+        situacao: status,
+        motivo: reason,
+        ...(status === 'aguardando' && cobrarEm !== undefined ? { cobrar_em: cobrarEm } : {}),
+      },
     })
   }
   return ops
@@ -237,12 +248,18 @@ export const actionService = {
     return actionService.getById(id)
   },
 
-  async updateStatus(id: string, status: ActionStatus, reason?: string): Promise<ActionItem> {
+  /** `cobrarEm` (AAAA-MM-DD ou '') vale ao mover para Esperando: o dia de cobrar. */
+  async updateStatus(
+    id: string,
+    status: ActionStatus,
+    reason?: string,
+    cobrarEm?: string,
+  ): Promise<ActionItem> {
     const current = await actionService.getById(id)
     if (status === 'feita') {
       await concluir(current, reason)
     } else {
-      const ops = statusOps(current, status, reason)
+      const ops = statusOps(current, status, reason, cobrarEm)
       if (ops.length === 1) {
         await op(ops[0].op, ops[0].entrada, { desfazer: true, onDesfeito: notificarMudanca })
       } else if (ops.length > 1) {

@@ -827,6 +827,69 @@ async function main() {
   const desfaz = await chamar(exToken, 'desfazer', { evento_id: vont.dados?.evento_id })
   confere('agente desfaz o que ele mesmo fez', !desfaz.erro, desfaz)
 
+  // --- Base AI-first: proveniência no Histórico, avanço ligado a Vontade, Esperando com datas ---
+  const ferramentaAvanco = tools.find((x) => x.name === 'criar_avanco')
+  confere('ferramentas de escrita anunciam _origem, _motivo, _executado_por e _sessao', ['_origem', '_motivo', '_executado_por', '_sessao'].every((k) => !!ferramentaAvanco?.inputSchema?.properties?.[k]), ferramentaAvanco)
+  const ferramentaLeitura = tools.find((x) => x.name === 'ver_mapa')
+  confere('ferramentas de leitura não pedem proveniência', !ferramentaLeitura?.inputSchema?.properties?._origem, ferramentaLeitura)
+  const vLer = await chamar(exToken, 'criar_vontade', { titulo: 'Ler mais livros', contexto: 'vida' })
+  const vLerId = vLer.dados?.resultado?.vontade_id
+  const avLer = await chamar(exToken, 'criar_avanco', {
+    titulo: 'Ler o primeiro capítulo',
+    tipo: 'estudo',
+    vontade_id: vLerId,
+    _origem: 'pessoa_disse',
+    _motivo: 'ela pediu para começar hoje',
+    _sessao: 'conversa-de-teste',
+  })
+  const avLerId = avLer.dados?.resultado?.avanco_id
+  confere('avanço sem resultado nasce direto de uma vontade', !avLer.erro && avLer.dados?.resultado?.fio?.apoio === 'vontade' && /para realizar a vontade "Ler mais livros"/.test(avLer.dados?.resultado?.fio?.frase || '') && avLer.dados?.resultado?.fio?.sem_fio === false, avLer)
+  const evLer = await http('GET', '/api/collections/audit_events/records/' + avLer.dados?.evento_id, { token: t })
+  confere('o evento guarda origem, motivo e sessão', evLer.json?.origem === 'pessoa_disse' && evLer.json?.motivo === 'ela pediu para começar hoje' && evLer.json?.sessao === 'conversa-de-teste', evLer)
+  const histLer = await chamar(exToken, 'ver_historico', { limite: 5 })
+  const noHist = (histLer.dados?.resultado?.eventos || []).find((ev) => ev.id === avLer.dados?.evento_id)
+  confere('ver_historico mostra a proveniência', noHist?.origem === 'pessoa_disse' && noHist?.motivo === 'ela pediu para começar hoje', histLer)
+  const mapaLer = await chamar(exToken, 'ver_mapa')
+  const vNoMapa = (mapaLer.dados?.resultado?.vontades || []).find((v) => v.id === vLerId)
+  confere('mapa mostra o avanço dentro da vontade, fora dos livres', (vNoMapa?.avancos || []).some((a) => a.id === avLerId) && !(mapaLer.dados?.resultado?.avancos_livres || []).some((a) => a.id === avLerId), mapaLer)
+  const semFioLer = await chamar(exToken, 'listar_avancos', { sem_fio: true })
+  confere('avanço de vontade não conta como sem fio', !(semFioLer.dados?.resultado?.avancos || []).some((a) => a.id === avLerId), semFioLer)
+  const duplaOrigem = await chamar(exToken, 'criar_avanco', { titulo: 'Origem dupla', tipo: 'acao', vontade_id: vLerId, responsabilidade_id: respId })
+  confere('avanço não nasce de vontade e responsabilidade ao mesmo tempo', duplaOrigem.erro, duplaOrigem)
+  const trocaLer = await chamar(exToken, 'ligar_avanco', { avanco_id: avLerId, responsabilidade_id: respId })
+  confere('ligar a uma responsabilidade tira da vontade', !trocaLer.erro && trocaLer.dados?.resultado?.fio?.apoio === 'responsabilidade', trocaLer)
+  const origemRuim = await chamar(exToken, 'capturar', { texto: 'x', _origem: 'achismo' })
+  confere('origem fora da lista é recusada', origemRuim.erro && /ORIGEM_INVALIDA/.test(origemRuim.texto || ''), origemRuim)
+  const conclLer = await chamar(exToken, 'concluir_avanco', { avanco_id: avLerId, rastro: 'Gostei do começo.', _executado_por: 'pessoa', _origem: 'pessoa_disse' })
+  const evConcl = await http('GET', '/api/collections/audit_events/records/' + conclLer.dados?.evento_id, { token: t })
+  confere('concluir registra quem executou o trabalho', !conclLer.erro && evConcl.json?.executado_por === 'pessoa', evConcl)
+
+  const espAg = await chamar(exToken, 'criar_avanco', { titulo: 'Retorno do fornecedor', tipo: 'espera', aguardando: 'Fornecedor' })
+  const espAgId = espAg.dados?.resultado?.avanco_id
+  const listaEsp = await chamar(exToken, 'listar_avancos', { tipo: 'espera' })
+  const espVista = (listaEsp.dados?.resultado?.avancos || []).find((a) => a.id === espAgId)
+  const desde = espVista?.esperando_desde || ''
+  confere('espera nova marca desde quando espera', /^\d{4}-\d{2}-\d{2}$/.test(desde) && espVista?.cobrar_em === '', listaEsp)
+  const antes = await chamar(exToken, 'editar_avanco', { avanco_id: espAgId, cobrar_em: '2020-01-01' })
+  confere('cobrar antes do início da espera é recusado', antes.erro && /COBRAR_ANTES_DA_ESPERA/.test(antes.texto || ''), antes)
+  const cobrar = await chamar(exToken, 'editar_avanco', { avanco_id: espAgId, cobrar_em: desde })
+  confere('editar cobrar_em de uma espera', !cobrar.erro, cobrar)
+  const diaCobrar = await chamar(exToken, 'ver_fio_de_hoje')
+  confere('fio de hoje traz em cobrar_hoje a espera que chegou a hora', (diaCobrar.dados?.resultado?.cobrar_hoje || []).some((a) => a.id === espAgId && a.cobrar_em === desde), diaCobrar)
+  const semanaEsp = await chamar(exToken, 'ver_resumo_semana')
+  const naSemana = (semanaEsp.dados?.resultado?.esperas_abertas || []).find((a) => a.id === espAgId)
+  confere('revisão mostra desde, cobrar_em e se já é hora', naSemana?.desde === desde && naSemana?.cobrar_em === desde && naSemana?.para_cobrar === true, semanaEsp)
+  const acaoCobrar = await chamar(exToken, 'criar_avanco', { titulo: 'Ação com cobrança', tipo: 'acao', cobrar_em: emDias(3) })
+  confere('cobrar_em só vale para espera', acaoCobrar.erro && /COBRAR_SEM_ESPERA/.test(acaoCobrar.texto || ''), acaoCobrar)
+  const destrava = await chamar(exToken, 'mudar_situacao_avanco', { avanco_id: espAgId, situacao: 'pronta' })
+  const listaDepois = await chamar(exToken, 'listar_avancos', { tipo: 'espera' })
+  const depois = (listaDepois.dados?.resultado?.avancos || []).find((a) => a.id === espAgId)
+  confere('sair da espera limpa as datas', !destrava.erro && depois?.esperando_desde === '' && depois?.cobrar_em === '', listaDepois)
+  const voltaEsperar = await chamar(exToken, 'mudar_situacao_avanco', { avanco_id: espAgId, situacao: 'aguardando', motivo: 'Fornecedor', cobrar_em: emDias(10) })
+  const listaVolta = await chamar(exToken, 'listar_avancos', { tipo: 'espera' })
+  const volta2 = (listaVolta.dados?.resultado?.avancos || []).find((a) => a.id === espAgId)
+  confere('voltar a esperar recomeça o desde e aceita cobrar_em', !voltaEsperar.erro && /^\d{4}-\d{2}-\d{2}$/.test(volta2?.esperando_desde || '') && volta2?.cobrar_em === emDias(10), listaVolta)
+
   // Sem "confirmar", o pedido espera a pessoa na Caixa do app.
   const menos = await http('POST', '/backend/v1/pegada/agentes/' + agEx.json?.agente?.id + '/escopos', { token: t, body: { escopos: TUDO.filter((x) => x !== 'confirmar') } })
   confere('dono muda o que o agente pode', menos.status === 200 && !menos.json?.agente?.escopos?.includes('confirmar'), menos)

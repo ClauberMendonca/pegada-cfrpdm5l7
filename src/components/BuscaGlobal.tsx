@@ -103,6 +103,7 @@ async function carregarTudo(): Promise<Grupos> {
           a.expand?.project_id?.title ||
           (a.project_id && resultadoPorId.get(a.project_id)) ||
           (a.responsibility_id && respPorId.get(a.responsibility_id)) ||
+          a.expand?.wish_id?.title ||
           'Avanço livre',
         to: `/mapa/avanco/${encodeURIComponent(a.id)}`,
       })),

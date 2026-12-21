@@ -22,8 +22,10 @@ import {
   Play,
   Plus,
   Loader2,
+  Repeat,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ritmoEmPalavras, useRepeticao } from '@/lib/pegada/repeticao'
 import { ActionDescriptionBlock } from '@/components/ActionDescriptionBlock'
 import { EntityNumberBadge } from '@/components/EntityNumberBadge'
 import { formatEntityTitle } from '@/lib/entityNumber'
@@ -156,6 +158,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
   // tupla parcial/impossível -> "Planejado: informação incompleta" (neutro);
   // três campos ausentes/vazios -> sem metadado (nada de "Sem planejamento").
   const planned: PlannedExecution = plannedOf(action)
+  const repete = useRepeticao(action.recurrence_series_id, action.updated)
   const plannedLabel = plannedDisplayLabel(planned)
   const showPlanned = planned.date !== '' || planned.time !== '' || planned.timezone !== ''
   const plannedMetadata = (() => {
@@ -281,6 +284,13 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             )}
 
             {plannedMetadata}
+
+            {repete && !isDone && !isCanceled && (
+              <span className="flex items-center gap-1 text-sm text-muted-foreground" data-repete>
+                <Repeat className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Repete {ritmoEmPalavras(repete)}</span>
+              </span>
+            )}
           </div>
 
           {action.waiting_for && (

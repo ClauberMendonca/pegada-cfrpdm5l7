@@ -20,6 +20,8 @@ export interface CreateActionInput {
    * copiada). Outros métodos (status/foco) continuam OMITINDO este campo.
    */
   responsibility_id?: string
+  /** Vínculo direto do avanço sem resultado com uma Vontade (ou a responsabilidade; nunca as duas). */
+  wish_id?: string
   /**
    * FATIA 4B2 — Estratégia OPCIONAL (0..1) do MESMO Resultado do Avanço.
    * NOVO AVANÇO / Nenhuma envia ''; REMOÇÃO explícita na edição envia '';
@@ -51,7 +53,7 @@ export type UpdateActionInput = Partial<CreateActionInput>
 // As assinaturas foram mantidas para as telas existentes continuarem iguais.
 
 const EXPAND = {
-  expand: 'project_id,project_id.responsibility_id,project_id.wish_id,strategy_id,responsibility_id',
+  expand: 'project_id,project_id.responsibility_id,project_id.wish_id,strategy_id,responsibility_id,wish_id',
 }
 
 export const notificarMudanca = () => window.dispatchEvent(new Event('pegada:mudou'))
@@ -61,6 +63,7 @@ function linkInput(data: UpdateActionInput): Record<string, unknown> | null {
   if (data.project_id !== undefined) out.resultado_id = data.project_id
   if (data.strategy_id !== undefined) out.estrategia_id = data.strategy_id
   if (data.responsibility_id !== undefined) out.responsabilidade_id = data.responsibility_id
+  if (data.wish_id !== undefined) out.vontade_id = data.wish_id
   if (data.context !== undefined) out.contexto = data.context
   return Object.keys(out).length ? out : null
 }
@@ -165,6 +168,7 @@ export const actionService = {
       resultado_id: data.project_id || undefined,
       estrategia_id: data.strategy_id || undefined,
       responsabilidade_id: data.project_id ? undefined : data.responsibility_id || undefined,
+      vontade_id: data.project_id ? undefined : data.wish_id || undefined,
       contexto: data.context,
       descricao: data.description || undefined,
       prazo: data.deadline || undefined,

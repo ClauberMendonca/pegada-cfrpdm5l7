@@ -13,7 +13,7 @@
 //    SEMPRE draft (valor omitido não ativa), rule JSON objeto regra v1 validada
 //    pelo avaliador puro 6A2 (recurrence-calendar.validateRule) + fuso nativo
 //    (recurrence-timezone.resolveTimezone), template JSON objeto com EXATAMENTE
-//    version:1 e APENAS title/description/context/project_id/responsibility_id/
+//    version:1 e APENAS title/description/context/project_id/responsibility_id/wish_id/
 //    strategy_id (título simples obrigatório; pais existentes do mesmo dono e
 //    contexto; strategy só com project_id compatível e ativa; responsibility
 //    direta somente sem Resultado), revision inteiro positivo (criação sem
@@ -180,6 +180,7 @@ onRecordValidate((e) => {
     'context',
     'project_id',
     'responsibility_id',
+    'wish_id',
     'strategy_id',
   ]
   for (let i = 0; i < tplKeys.length; i += 1) {
@@ -213,6 +214,26 @@ onRecordValidate((e) => {
   const projectId = tpl.project_id ? String(tpl.project_id) : ''
   const responsibilityId = tpl.responsibility_id ? String(tpl.responsibility_id) : ''
   const strategyId = tpl.strategy_id ? String(tpl.strategy_id) : ''
+  const wishId = tpl.wish_id ? String(tpl.wish_id) : ''
+  if (wishId && (projectId || responsibilityId)) {
+    throw new BadRequestError(
+      'Vontade direta do template só existe sem Resultado e sem Responsabilidade direta.',
+    )
+  }
+  if (wishId) {
+    let wish = null
+    try {
+      wish = e.app.findRecordById('wishes', wishId)
+    } catch (_) {
+      throw new BadRequestError('Vontade do template inválida.')
+    }
+    if (wish.getString('user_id') !== userId) {
+      throw new ForbiddenError('Vontade do template pertence a outro usuário.')
+    }
+    if (wish.getString('context') !== tpl.context) {
+      throw new BadRequestError('Contexto do template difere do contexto da Vontade.')
+    }
+  }
 
   if (projectId) {
     let project = null
@@ -287,7 +308,7 @@ onRecordValidate((e) => {
   }
 
   // --- status/revision: criação SEMPRE draft, revision inicial/fixa em 1 ---
-  const isNew = rec.id === '' || rec.original() === null
+  const isNew = typeof rec.isNew === 'function' ? rec.isNew() : rec.id === '' || rec.original() === null
   const status = rec.getString('status')
   if (isNew) {
     if (status !== '' && status !== 'draft') {
@@ -300,37 +321,11 @@ onRecordValidate((e) => {
     }
     rec.set('revision', 1)
   } else {
-    // Sem comando próprio ainda: rule/template/revision não mudam fora de draft.
-    // Comparação de mudança é por CHAVES/valores essenciais (wrapper não tem
-    // JSON.stringify estável entre pools).
+    // A regra e o modelo podem mudar depois do rascunho: é o que a operação
+    // repetir_avanco faz quando a pessoa troca o ritmo ou para a repetição.
+    // A API comum da coleção segue fechada; a revisão continua fixa em 1.
     const orig = rec.original()
-    const persistedStatus = orig.getString('status')
     const revisionChanged = rec.getInt('revision') !== orig.getInt('revision')
-    const sameText = (a, b) => {
-      const ta = a === null || a === undefined ? '' : String(a)
-      const tb = b === null || b === undefined ? '' : String(b)
-      return ta === tb
-    }
-    let ruleChanged = true
-    let tplChanged = true
-    try {
-      ruleChanged = !sameText(
-        JSON.stringify(plainObjectOrNull(orig.get('rule')) || {}),
-        JSON.stringify(ruleObj),
-      )
-      tplChanged = !sameText(
-        JSON.stringify(plainObjectOrNull(orig.get('template')) || {}),
-        JSON.stringify(tpl),
-      )
-    } catch (_) {
-      ruleChanged = true
-      tplChanged = true
-    }
-    if (persistedStatus !== 'draft' && (ruleChanged || tplChanged || revisionChanged)) {
-      throw new BadRequestError(
-        'Regra/template/revisão da série só podem mudar em draft (nenhum comando de edição existe ainda).',
-      )
-    }
     if (revisionChanged) {
       throw new BadRequestError('Revisão da série não pode mudar nesta fundação (fica em 1).')
     }

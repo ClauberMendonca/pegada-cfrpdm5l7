@@ -600,6 +600,7 @@ function pegadaRota(e) {
       cobrar_em: a.getString('follow_up_on'),
       rastro: a.getString('trail'),
       fio: fioOf(app, a, purpose, cache, viewer),
+      repete: repeticaoView(app, a),
     }
   }
 
@@ -628,6 +629,160 @@ function pegadaRota(e) {
       responsabilidade_id: respId || null,
       vontade_id: wishId || null,
     }
+  }
+
+  // ---------------------------------------------------------------- repetição
+  // Um avanço que se repete pertence a uma série (recurrence_series). A série
+  // guarda o ritmo; cada vez é um avanço próprio. Quando a vez aberta é
+  // concluída ou pulada, a próxima nasce sozinha, na data seguinte do ritmo.
+
+  var FREQUENCIAS = ['nao', 'dia', 'dias_uteis', 'semana', 'mes', 'ano']
+  var DIAS_DA_SEMANA = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
+
+  function regraDaSerie(series) {
+    var raw = series.get('rule')
+    try {
+      if (typeof raw === 'string') return JSON.parse(raw)
+      if (raw && typeof raw.string === 'function') return JSON.parse(raw.string())
+      return JSON.parse(JSON.stringify(raw))
+    } catch (_) {
+      return null
+    }
+  }
+
+  function diaDaSemana(data) {
+    var d = new Date(Date.UTC(+data.slice(0, 4), +data.slice(5, 7) - 1, +data.slice(8, 10)))
+    return ((d.getUTCDay() + 6) % 7) + 1 // 1 = segunda ... 7 = domingo
+  }
+
+  function diaSeguinte(data) {
+    var d = new Date(Date.UTC(+data.slice(0, 4), +data.slice(5, 7) - 1, +data.slice(8, 10) + 1))
+    return d.toISOString().slice(0, 10)
+  }
+
+  function dataCurta(data) {
+    return data.slice(8, 10) + '/' + data.slice(5, 7)
+  }
+
+  /** O ritmo em palavras: "todo dia", "toda semana, na segunda e na quarta". */
+  function ritmoEmPalavras(regra) {
+    var rep = (regra && regra.repeat) || {}
+    var n = rep.interval || 1
+    if (rep.unit === 'day') return n === 1 ? 'todo dia' : 'a cada ' + n + ' dias'
+    if (rep.unit === 'week') {
+      var dias = (rep.weekdays || []).slice().sort()
+      if (n === 1 && dias.join(',') === '1,2,3,4,5') return 'nos dias úteis'
+      var nomes = dias.map(function (d) {
+        return DIAS_DA_SEMANA[d - 1]
+      })
+      var quando = nomes.length
+        ? ', ' + (nomes.length === 1 ? 'na ' + nomes[0] : 'em ' + nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1])
+        : ''
+      quando = quando.replace('na sábado', 'no sábado').replace('na domingo', 'no domingo')
+      return (n === 1 ? 'toda semana' : 'a cada ' + n + ' semanas') + quando
+    }
+    if (rep.unit === 'month') {
+      var dia = rep.selector && rep.selector.day
+      return (n === 1 ? 'todo mês' : 'a cada ' + n + ' meses') + (dia ? ', no dia ' + dia : '')
+    }
+    if (rep.unit === 'year') return n === 1 ? 'todo ano' : 'a cada ' + n + ' anos'
+    return ''
+  }
+
+  /** A série ativa de um avanço, ou null (sem série, pausada ou parada). */
+  function serieAtivaDe(app, a) {
+    var sid = a.getString('recurrence_series_id')
+    if (!sid) return null
+    var s = safeFind(app, 'recurrence_series', sid)
+    return s && s.getString('status') === 'active' ? s : null
+  }
+
+  function repeticaoView(app, a) {
+    var s = serieAtivaDe(app, a)
+    if (!s) return null
+    var regra = regraDaSerie(s)
+    return regra ? { serie_id: s.id, ritmo: ritmoEmPalavras(regra), regra: regra.repeat } : null
+  }
+
+  function montarRegra(input, inicio, fuso) {
+    var freq = str(input.frequencia)
+    var n = parseInt(input.a_cada, 10) || 1
+    if (n < 1 || n > 99) throw rule('RITMO_INVALIDO', 'a_cada deve ficar entre 1 e 99.')
+    var rep
+    if (freq === 'dia') rep = { unit: 'day', interval: n }
+    else if (freq === 'dias_uteis') rep = { unit: 'week', interval: 1, weekdays: [1, 2, 3, 4, 5] }
+    else if (freq === 'semana') {
+      var dias = Array.isArray(input.dias_semana) ? input.dias_semana : []
+      var limpos = []
+      for (var i = 0; i < dias.length; i++) {
+        var d = parseInt(dias[i], 10)
+        if (!(d >= 1 && d <= 7)) throw rule('RITMO_INVALIDO', 'dias_semana vai de 1 (segunda) a 7 (domingo).')
+        if (limpos.indexOf(d) < 0) limpos.push(d)
+      }
+      if (!limpos.length) limpos = [diaDaSemana(inicio)]
+      rep = { unit: 'week', interval: n, weekdays: limpos.sort() }
+    } else if (freq === 'mes') rep = { unit: 'month', interval: n, selector: { kind: 'day', day: +inicio.slice(8, 10) } }
+    else if (freq === 'ano') rep = { unit: 'year', interval: n, month: +inicio.slice(5, 7), day: +inicio.slice(8, 10) }
+    else throw rule('RITMO_INVALIDO', 'frequencia deve ser uma de: ' + FREQUENCIAS.join(', ') + '.')
+    return { version: 1, mode: 'calendar', start_date: inicio, timezone: fuso, end: { kind: 'never' }, repeat: rep }
+  }
+
+  /**
+   * Depois de concluir ou pular uma vez: cria a próxima, se a série está ativa
+   * e não ficou outra vez aberta. Devolve { avanco_id, data } ou null.
+   */
+  function criarProximaVez(ctx, a) {
+    var app = ctx.app
+    var s = serieAtivaDe(app, a)
+    if (!s || a.getString('user_id') !== ctx.userId) return null
+    var irmaos = app.findRecordsByFilter('actions', 'recurrence_series_id = {:s}', '', 0, 0, { s: s.id })
+    var maior = 0
+    for (var i = 0; i < irmaos.length; i++) {
+      var st = irmaos[i].getString('status')
+      if (irmaos[i].id !== a.id && st !== 'feita' && st !== 'cancelada') return null
+      maior = Math.max(maior, irmaos[i].getInt('recurrence_ordinal'))
+    }
+    var regra = regraDaSerie(s)
+    if (!regra) return null
+    var calendario = require(__hooks + '/lib/recurrence-calendar.js')
+    // A próxima data do ritmo depois da vez feita. Se a pessoa concluiu com
+    // atraso, não empilha as vezes perdidas: a próxima é sempre no futuro.
+    var hoje = todayFor(app, ctx.userId)
+    var base = a.getString('planned_date')
+    if (!base || base < hoje) base = hoje
+    var previa = calendario.previewCalendar(regra, diaSeguinte(base), 1)
+    if (!previa || previa.state !== 'pronto' || !previa.dates.length) return null
+    var data = String(previa.dates[0].date)
+    // Resultado encerrado ou estratégia arquivada: a rotina não segue presa a eles.
+    var projectId = a.getString('project_id')
+    var strategyId = a.getString('strategy_id')
+    if (projectId) {
+      var proj = safeFind(app, 'projects', projectId)
+      var aberto = proj && ['ativo', 'rascunho', 'futuro', 'pausado'].indexOf(proj.getString('status')) >= 0
+      if (!aberto) return null
+      var est = strategyId ? safeFind(app, 'strategies', strategyId) : null
+      if (!est || est.getString('status') !== 'ativa') strategyId = ''
+    }
+    var kind = a.getString('kind') || 'acao'
+    var nova = ctx.create('actions', {
+      title: a.getString('title'),
+      kind: kind,
+      context: a.getString('context'),
+      status: kind === 'espera' ? 'aguardando' : 'pronta',
+      project_id: projectId || undefined,
+      strategy_id: strategyId || undefined,
+      responsibility_id: a.getString('responsibility_id') || undefined,
+      wish_id: a.getString('wish_id') || undefined,
+      description: a.getString('description') || undefined,
+      waiting_for: a.getString('waiting_for') || undefined,
+      planned_date: data,
+      planned_time: a.getString('planned_time') || undefined,
+      planned_timezone: a.getString('planned_timezone') || regra.timezone,
+      recurrence_series_id: s.id,
+      recurrence_ordinal: maior + 1,
+      recurrence_revision: 1,
+    })
+    return { avanco_id: nova.id, data_planejada: data }
   }
 
   // ---------------------------------------------------------------- regras compartilhadas
@@ -854,7 +1009,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o mapa do sentido',
       description:
-        'Devolve a estrutura inteira: Propósito, Vontades ativas, Responsabilidades ativas (com os avanços e rotinas que as sustentam), Resultados (ativos e futuros) com suas Estratégias e avanços abertos, e os avanços livres. Use para entender onde encaixar algo novo.',
+        'Devolve a estrutura inteira: Propósito, Vontades ativas (com os avanços ligados direto a elas), Responsabilidades ativas (com os avanços e rotinas que as sustentam), Resultados (ativos e futuros) com suas Estratégias e avanços abertos, e os avanços livres. Use para entender onde encaixar algo novo.',
       schema: { type: 'object', properties: {} },
       run: function (ctx) {
         var app = ctx.app
@@ -944,7 +1099,7 @@ function pegadaRota(e) {
             contexto: oa.getString('context'),
             hoje: oa.getBool('is_today_selected') || oa.getBool('is_next_step'),
             principal: oa.getBool('is_next_step'),
-            rotina: !!oa.getString('recurrence_series_id'),
+            rotina: !!serieAtivaDe(app, oa),
             prazo: oa.getString('deadline'),
             meu: oa.getString('user_id') === u,
             responsavel: oa.getString('user_id') === u ? null : pessoa(oa.getString('user_id')),
@@ -1245,13 +1400,14 @@ function pegadaRota(e) {
       write: false,
       title: 'Listar avanços',
       description:
-        'Lista avanços com o seu fio. Filtre por resultado, estratégia, responsabilidade, tipo, situação, ou use sem_fio=true para achar avanços que ainda não estão ligados a nenhum resultado ou responsabilidade.',
+        'Lista avanços com o seu fio. Filtre por resultado, estratégia, responsabilidade, vontade, tipo, situação, ou use sem_fio=true para achar avanços que ainda não estão ligados a nenhum resultado, responsabilidade ou vontade.',
       schema: {
         type: 'object',
         properties: {
           resultado_id: S_ID,
           estrategia_id: S_ID,
           responsabilidade_id: S_ID,
+          vontade_id: S_ID,
           tipo: { type: 'string', enum: KINDS },
           situacao: {
             type: 'string',
@@ -1292,6 +1448,10 @@ function pegadaRota(e) {
         if (str(input.responsabilidade_id)) {
           f.push('responsibility_id = {:r}')
           p.r = str(input.responsabilidade_id)
+        }
+        if (str(input.vontade_id)) {
+          f.push('wish_id = {:w}')
+          p.w = str(input.vontade_id)
         }
         if (str(input.tipo)) {
           f.push(str(input.tipo) === 'acao' ? "(kind = 'acao' || kind = '')" : 'kind = {:k}')
@@ -1780,6 +1940,100 @@ function pegadaRota(e) {
       },
     },
 
+    repetir_avanco: {
+      scope: 'avancos',
+      write: true,
+      title: 'Repetir avanço',
+      description:
+        "Faz um avanço se repetir, troca o ritmo ou para a repetição. frequencia: 'dia', 'dias_uteis' (segunda a sexta), 'semana', 'mes', 'ano' ou 'nao' (para de repetir). a_cada dá o intervalo (ex.: frequencia 'semana' e a_cada 2 = a cada duas semanas). Em 'semana', dias_semana escolhe os dias (1 = segunda ... 7 = domingo); sem ele, vale o dia da semana da data do avanço. A primeira vez é o próprio avanço: se ele não tem data planejada, fica para hoje. Ao concluir ou cancelar (pular) a vez aberta, a próxima nasce sozinha na data seguinte do ritmo, com o mesmo título, tipo e ligação.",
+      schema: {
+        type: 'object',
+        required: ['avanco_id', 'frequencia'],
+        properties: {
+          avanco_id: S_ID,
+          frequencia: { type: 'string', enum: FREQUENCIAS },
+          a_cada: { type: 'integer', minimum: 1, maximum: 99, description: 'intervalo (padrão 1)' },
+          dias_semana: {
+            type: 'array',
+            items: { type: 'integer', minimum: 1, maximum: 7 },
+            description: "só com frequencia 'semana': 1 = segunda ... 7 = domingo",
+          },
+        },
+      },
+      run: function (ctx, input) {
+        var app = ctx.app
+        var a = findOwned(app, 'actions', str(input.avanco_id), ctx.userId, 'Avanço')
+        var sid = a.getString('recurrence_series_id')
+        var serie = sid ? safeFind(app, 'recurrence_series', sid) : null
+        if (!serie) {
+          var daFonte = app.findRecordsByFilter('recurrence_series', 'source_action_id = {:a}', '', 1, 0, { a: a.id })
+          serie = daFonte.length ? daFonte[0] : null
+        }
+        var modelo = { version: 1, title: a.getString('title').slice(0, 200), context: a.getString('context') }
+        if (str(input.frequencia) === 'nao') {
+          if (!serie || serie.getString('status') !== 'active')
+            return { resumo: 'O avanço ' + label(a) + ' já não se repete', avanco_id: a.id, repete: null }
+          serie.set('status', 'stopped')
+          serie.set('template', modelo)
+          serie.set('lifecycle_version', serie.getInt('lifecycle_version') + 1)
+          app.save(serie)
+          return { resumo: 'Parou de repetir o avanço ' + label(a), avanco_id: a.id, repete: null }
+        }
+        var st = a.getString('status')
+        if (st === 'feita' || st === 'cancelada')
+          throw rule('AVANCO_ENCERRADO', 'Este avanço já foi encerrado. Reabra ou crie outro para repetir.')
+        if (a.getString('delegated_by') && a.getString('delegated_by') !== ctx.userId)
+          throw rule('AVANCO_PASSADO', 'Este avanço foi passado para você. Quem repete é quem o criou.')
+        var fuso = a.getString('planned_timezone')
+        if (!fuso) {
+          try {
+            fuso = app.findRecordById('users', ctx.userId).getString('timezone')
+          } catch (_) {}
+          fuso = fuso || 'America/Sao_Paulo'
+        }
+        var inicio = a.getString('planned_date') || todayFor(app, ctx.userId)
+        var regra = montarRegra(input, inicio, fuso)
+        var calendario = require(__hooks + '/lib/recurrence-calendar.js')
+        var valida = calendario.validateRule(regra)
+        if (!valida.ok) throw rule('RITMO_INVALIDO', 'Não deu para montar esse ritmo. Confira a frequência e os dias.')
+        // A vez aberta fica na primeira data do ritmo (ex.: dias úteis num sábado vai para segunda).
+        var primeira = calendario.previewCalendar(regra, inicio, 1)
+        var data = primeira && primeira.dates && primeira.dates.length ? String(primeira.dates[0].date) : inicio
+        ctx.update(a, { planned_date: data, planned_timezone: fuso })
+        if (!serie) {
+          serie = new Record(app.findCollectionByNameOrId('recurrence_series'))
+          serie.set('user_id', ctx.userId)
+          serie.set('source_action_id', a.id)
+          serie.set('status', 'draft')
+          serie.set('revision', 1)
+          serie.set('rule', regra)
+          serie.set('template', modelo)
+          app.save(serie)
+          // Relê: as guardas comparam com o estado gravado, não com o de antes de criar.
+          serie = app.findRecordById('recurrence_series', serie.id)
+        }
+        serie.set('rule', regra)
+        serie.set('template', modelo)
+        serie.set('status', 'active')
+        serie.set('lifecycle_version', serie.getInt('lifecycle_version') + 1)
+        app.save(serie)
+        if (!a.getString('recurrence_series_id')) {
+          // A identidade da vez não entra no desfazer: ela não muda mais.
+          a.set('recurrence_series_id', serie.id)
+          a.set('recurrence_ordinal', 1)
+          a.set('recurrence_revision', 1)
+          app.save(a)
+        }
+        var ritmo = ritmoEmPalavras(regra)
+        return {
+          resumo: 'O avanço ' + label(a) + ' agora se repete ' + ritmo,
+          avanco_id: a.id,
+          repete: { serie_id: serie.id, ritmo: ritmo, regra: regra.repeat },
+          data_planejada: data,
+        }
+      },
+    },
+
     concluir_avanco: {
       scope: 'avancos',
       write: true,
@@ -1836,7 +2090,14 @@ function pegadaRota(e) {
             avanco: a.id,
           })
         }
-        return { resumo: 'Concluiu ' + KIND_LABEL[kind] + ' ' + label(a), avanco_id: a.id }
+        var proxima = criarProximaVez(ctx, a)
+        return {
+          resumo:
+            'Concluiu ' + KIND_LABEL[kind] + ' ' + label(a) +
+            (proxima ? '. A próxima vez ficou para ' + dataCurta(proxima.data_planejada) : ''),
+          avanco_id: a.id,
+          proxima: proxima,
+        }
       },
     },
 
@@ -1975,7 +2236,15 @@ function pegadaRota(e) {
           is_today_selected: false,
           trail: str(input.motivo) || undefined,
         })
-        return { resumo: 'Cancelou o avanço ' + label(a), avanco_id: a.id }
+        // Numa rotina, cancelar é pular esta vez: a próxima nasce do mesmo jeito.
+        var proxima = criarProximaVez(ctx, a)
+        return {
+          resumo: proxima
+            ? 'Pulou esta vez de ' + label(a) + '. A próxima ficou para ' + dataCurta(proxima.data_planejada)
+            : 'Cancelou o avanço ' + label(a),
+          avanco_id: a.id,
+          proxima: proxima,
+        }
       },
     },
 
@@ -2719,7 +2988,7 @@ function pegadaRota(e) {
         if (av.getString('recurrence_series_id') || series > 0)
           throw rule(
             'AVANCO_DE_SERIE',
-            'O avanço ' + label(av) + ' faz parte de uma série que se repete. Encerre a série antes de excluir.',
+            'O avanço ' + label(av) + ' faz parte de uma rotina que se repete. Em vez de excluir, pare a repetição e cancele o avanço.',
           )
       }
       for (k = 0; k < t.tempos.length; k++)
@@ -4507,6 +4776,7 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'Fiz X / terminei X', voce: 'listar_avancos para achar, depois concluir_avanco. Estudo, reflexão e ideia pedem o rastro.' },
     { a_pessoa_diz: 'O que eu tenho hoje?', voce: 'ver_roteiro com momento manha.' },
     { a_pessoa_diz: 'Vamos fechar o dia', voce: 'ver_roteiro com momento noite.' },
+    { a_pessoa_diz: 'Faço isso todo dia / toda semana / todo mês', voce: "criar_avanco e depois repetir_avanco com a frequencia. A próxima vez nasce sozinha quando a pessoa conclui ou pula a atual. Para parar: repetir_avanco com frequencia 'nao'." },
     { a_pessoa_diz: 'Quero X até tal data', voce: 'criar_resultado, escrito como estado alcançado, com prazo. Pergunte de qual vontade ou responsabilidade nasce.' },
     { a_pessoa_diz: 'Estou esperando fulano', voce: 'criar_avanco do tipo espera, ou mudar_situacao_avanco para aguardando, com de quem e cobrar_em. Pergunte "cobro quando?".' },
     { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },

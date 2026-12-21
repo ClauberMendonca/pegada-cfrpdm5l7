@@ -333,6 +333,11 @@ routerAdd('POST', '/backend/v1/recurrence/series', (e) => {
       if (sourceResponsibilityId !== '') {
         template.responsibility_id = String(sourceResponsibilityId)
       }
+      // Vontade direta da fonte (avanço sem resultado) segue com a série.
+      const sourceWishId = source.getString('wish_id')
+      if (sourceWishId !== '') {
+        template.wish_id = String(sourceWishId)
+      }
       const sourceStrategyId = source.getString('strategy_id')
       if (sourceStrategyId !== '') {
         template.strategy_id = String(sourceStrategyId)

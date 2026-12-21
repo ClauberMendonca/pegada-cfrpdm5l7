@@ -4,6 +4,7 @@ Método de execução de vida e trabalho: cada passo do dia ligado ao resultado 
 
 - **Telas:** React 19, TypeScript, Vite, Tailwind e shadcn/ui (`src/`).
 - **Servidor:** PocketBase 0.28.4, com as regras do método em JavaScript (`pocketbase/hooks/`) e o esquema em migrations (`pocketbase/migrations/`).
+- **Regras novas em TypeScript:** `pocketbase/src/` compila (`pnpm build:servidor`) para `pocketbase/hooks/lib/gerado/`, que o núcleo carrega com `require`. O gerado vai no repositório e o teste confere que está em dia; os tipos de `pocketbase/src/tipos.ts` servem também às telas. Testes sem servidor: `pnpm test:servidor`.
 - **Uma API para tudo:** as telas (nível 0), a IA embutida (nível 1) e os agentes por MCP (nível 2) usam as mesmas operações em `/backend/v1/pegada/`.
 - **Hospedagem:** um único servidor no Fly.io serve a API e as telas. Há dois apps: o publicado (`fly.toml`) e a prévia, com base própria (`fly.previa.toml`).
 
@@ -39,7 +40,7 @@ O GitHub roda os mesmos testes em cada pull request (`.github/workflows/testes.y
 
 ## Agentes de IA (nível 2)
 
-A pessoa liga o agente dela (Muse, Claude, ChatGPT ou outro) em **Agentes de IA**, no menu do avatar. Cada agente recebe uma chave própria e fala com o servidor MCP em `/backend/v1/pegada/mcp` (Streamable HTTP, `Authorization: Bearer pgd_...`, ou a chave no fim do endereço). Os escopos dizem o que ele pode; excluir e compartilhar sempre passam por confirmação; tudo fica no Histórico e pode ser desfeito. O desenho completo está em `design/pegada-agentes.md`.
+A pessoa liga o agente dela (o Claude Duet por padrão, ou outro que fale MCP) em **Agentes de IA**, no menu do avatar. Cada agente recebe uma chave própria e fala com o servidor MCP em `/backend/v1/pegada/mcp` (Streamable HTTP, `Authorization: Bearer pgd_...`, ou a chave no fim do endereço). Os escopos dizem o que ele pode; excluir e compartilhar sempre passam por confirmação; tudo fica no Histórico e pode ser desfeito. O desenho completo está em `design/pegada-agentes.md`.
 
 ## IA embutida (nível 1)
 

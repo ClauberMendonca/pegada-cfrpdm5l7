@@ -20,12 +20,11 @@ interface AgentRow {
   last_used_at: string
 }
 
-type Qual = 'muse' | 'claude' | 'chatgpt' | 'outro'
+type Qual = 'duet' | 'chatgpt' | 'outro'
 type Poder = 'executa' | 'propoe' | 'consulta'
 
 const QUAIS: { id: Qual; nome: string; linha: string }[] = [
-  { id: 'muse', nome: 'Muse', linha: 'O agente da Meta, no app e no WhatsApp' },
-  { id: 'claude', nome: 'Claude', linha: 'Conector personalizado' },
+  { id: 'duet', nome: 'Claude Duet', linha: 'O agente da Anthropic, pelos conectores da sua conta Claude' },
   { id: 'chatgpt', nome: 'ChatGPT', linha: 'Conector personalizado' },
   { id: 'outro', nome: 'Outro agente', linha: 'Qualquer um que fale MCP' },
 ]
@@ -92,7 +91,7 @@ function Bloco({ children }: { children: string }) {
 }
 
 const AULA =
-  'Chame a ferramenta ver_manual do Pegada e leia tudo: o método, os conceitos, os roteiros, as situações e o app tela por tela. Guarde na sua memória e na habilidade Pegada, para não precisar reler a cada conversa. Depois me diga, em cinco linhas, como você vai me ajudar no dia a dia, e me pergunte em que horário quero receber o Hoje de manhã e fechar o dia à noite.'
+  'Chame a ferramenta ver_manual do Pegada e leia tudo: o método, os conceitos, os roteiros, as situações e o app tela por tela. Guarde na sua memória, para não precisar reler a cada conversa. Depois me diga, em cinco linhas, como você vai me ajudar no dia a dia, e me pergunte em que horário quero receber o Hoje de manhã e fechar o dia à noite.'
 
 /** A aula: uma mensagem que faz o agente aprender o método e o app de uma vez. */
 function EnsinarOAgente() {
@@ -222,8 +221,6 @@ function Insights() {
 function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFechar: () => void }) {
   const url = mcpUrl()
   const urlComChave = `${url}/${token}`
-  const pedido = `Crie um conector personalizado chamado Pegada. É um servidor MCP por HTTP (Streamable HTTP) neste endereço: ${url} . A autenticação é um token Bearer no cabeçalho Authorization. Peça o token pelo campo seguro de credenciais, não pela conversa. Depois liste as ferramentas, chame ver_manual, guarde o que ele traz na sua memória e salve como habilidade.`
-
   return (
     <section
       aria-label="Como ligar"
@@ -235,32 +232,37 @@ function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFec
         A chave abaixo aparece só agora. Quem tem a chave age no seu Pegada: trate como uma senha.
       </p>
 
-      {qual === 'muse' && (
+      {qual === 'duet' && (
         <ol className="list-decimal space-y-4 pl-5 text-sm text-foreground">
-          <li className="space-y-2">
-            <p>Abra o Muse, no app ou em muse.ai, e envie esta mensagem:</p>
-            <Bloco>{pedido}</Bloco>
-            <Copiar texto={pedido} rotulo="Copiar a mensagem" />
+          <li>
+            Na sua conta Claude, abra Conectores (claude.ai/customize/connectors), toque em "Adicionar" e depois em
+            "Adicionar conector personalizado". O Duet usa os conectores da conta: se o Pegada já está lá, desligue
+            o antigo antes, para não ficar com dois.
           </li>
           <li className="space-y-2">
-            <p>Quando o Muse abrir o campo seguro de credenciais, cole a chave ali. Não cole na conversa.</p>
+            <p>Cole este endereço e continue:</p>
+            <Bloco>{url}</Bloco>
+            <Copiar texto={url} rotulo="Copiar o endereço" />
+          </li>
+          <li className="space-y-2">
+            <p>
+              Em "Método de login", escolha "Chave de API", cole a chave abaixo e envie como "Authorization: Bearer".
+              Não cole a chave na conversa.
+            </p>
             <Bloco>{token}</Bloco>
             <Copiar texto={token} rotulo="Copiar a chave" />
           </li>
           <li>
-            Nas configurações do Muse, em Conectores, deixe o Pegada em "pedir aprovação" enquanto você pega
-            confiança.
+            Enquanto você pega confiança, deixe o Claude pedir aprovação a cada ação. "Permitir sempre" fica para
+            depois.
           </li>
-          <li>Teste pelo WhatsApp ou pelo app: "o que eu tenho para hoje no Pegada?"</li>
+          <li>Abra o Duet e teste: "o que eu tenho para hoje no Pegada?"</li>
         </ol>
       )}
 
-      {(qual === 'claude' || qual === 'chatgpt') && (
+      {qual === 'chatgpt' && (
         <ol className="list-decimal space-y-4 pl-5 text-sm text-foreground">
-          <li>
-            No {qual === 'claude' ? 'Claude' : 'ChatGPT'}, abra as configurações de conectores e adicione um conector
-            personalizado (MCP).
-          </li>
+          <li>No ChatGPT, abra as configurações de conectores e adicione um conector personalizado (MCP).</li>
           <li className="space-y-2">
             <p>Cole este endereço. Ele já leva a chave, então não compartilhe:</p>
             <Bloco>{urlComChave}</Bloco>
@@ -296,7 +298,7 @@ function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFec
 export default function AgentesPage() {
   useTituloDaAba('Agentes de IA')
   const [agentes, setAgentes] = useState<AgentRow[] | null>(null)
-  const [qual, setQual] = useState<Qual>('muse')
+  const [qual, setQual] = useState<Qual>('duet')
   const [poder, setPoder] = useState<Poder>('executa')
   const [nome, setNome] = useState('')
   const [novo, setNovo] = useState<{ qual: Qual; token: string } | null>(null)
@@ -425,7 +427,7 @@ export default function AgentesPage() {
         </h2>
         {ativos.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Exemplo: você manda um áudio no WhatsApp, "preciso fechar a proposta até sexta", e o avanço aparece aqui,
+            Exemplo: você diz ao seu agente "preciso fechar a proposta até sexta" e o avanço aparece aqui,
             já ligado ao resultado certo.
           </p>
         )}

@@ -25,6 +25,9 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
     tipo !== 'acao' && ACTION_KIND_LABEL[tipo],
     cancelado && 'cancelado',
     espera && (action.waiting_for ? `esperando ${action.waiting_for}` : 'esperando'),
+    action.status === 'aguardando' &&
+      action.planned_date &&
+      `cobrar em ${action.planned_date.slice(8, 10)}/${action.planned_date.slice(5, 7)}`,
     com && `com ${com}`,
   ]
     .filter(Boolean)

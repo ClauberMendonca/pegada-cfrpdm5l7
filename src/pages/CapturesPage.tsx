@@ -24,6 +24,10 @@ import { EntityNumberKind, formatEntityTitle } from '@/lib/entityNumber'
 import { collectTargetIds, emptyTargetMaps, fetchTargetMaps, TargetMaps } from '@/lib/captureTargets'
 import { currentOwnerSnapshot, isSameOwner } from '@/lib/ownerScope'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
+import { TriagemEmLote } from '@/components/caixa/TriagemEmLote'
+
+// A partir de quantas capturas pendentes a Caixa oferece a triagem em lote.
+const MINIMO_PARA_LOTE = 6
 
 const TIPOS_SUGERIVEIS: ActionKind[] = ['acao', 'compromisso', 'estudo', 'reflexao', 'ideia']
 const DESTINO_ROTULO: Record<string, string> = {
@@ -52,6 +56,7 @@ export const CapturesPage: React.FC = () => {
   const [naVez, setNaVez] = useState<string | null>(null)
   const [verDecididas, setVerDecididas] = useState(false)
   const [filaInteira, setFilaInteira] = useState(false)
+  const [emLote, setEmLote] = useState(false)
   const [filterStatus, setFilterStatus] = useState<CaptureStatus | 'todas'>('todas')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -332,6 +337,7 @@ export const CapturesPage: React.FC = () => {
   const decididas = captures.filter(
     (c) => emAndamento(c) && (filterStatus === 'todas' || c.status === filterStatus),
   )
+  const triando = emLote && pendentes.length > 0
   const pular = () => {
     if (fila.length > 0) setNaVez(fila[0].id)
   }
@@ -347,8 +353,21 @@ export const CapturesPage: React.FC = () => {
               ? 'Nada para decidir. A cabeça está livre.'
               : pendentes.length === 1
                 ? '1 captura para decidir.'
-                : `${pendentes.length} capturas para decidir, uma por vez.`}
+                : emLote
+                  ? `${pendentes.length} capturas para decidir.`
+                  : `${pendentes.length} capturas para decidir, uma por vez.`}
         </p>
+        {!emLote && pendentes.length >= MINIMO_PARA_LOTE && (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 min-h-11"
+            onClick={() => setEmLote(true)}
+            data-abrir-triagem
+          >
+            Muita coisa de uma vez? Triar em lote
+          </Button>
+        )}
       </div>
 
       <PropostasParaDecidir />
@@ -357,7 +376,10 @@ export const CapturesPage: React.FC = () => {
       </Dica>
 
       {/* A captura da vez: o texto, a sugestão do Pegada e a decisão. */}
-      {atual && (
+      {triando && (
+        <TriagemEmLote pendentes={pendentes} onMudou={loadCaptures} onSair={() => setEmLote(false)} />
+      )}
+      {atual && !triando && (
         <section aria-label="Captura da vez" className="space-y-3" data-captura-da-vez>
           <div className="space-y-4 rounded-[20px] border border-border bg-card p-5">
             <div>

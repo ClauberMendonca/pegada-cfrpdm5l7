@@ -16,6 +16,7 @@ import { AvancoPrincipalCard } from '@/components/AvancoPrincipalCard'
 import { FolhaDeEscolha } from '@/components/hoje/FolhaDeEscolha'
 import { FecharODia } from '@/components/hoje/FecharODia'
 import { AgenteHoje } from '@/components/hoje/AgenteHoje'
+import { CobrarHoje } from '@/components/hoje/CobrarHoje'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { dayInZone, todayInZone, ownerTimezone } from '@/lib/datetime'
@@ -36,11 +37,14 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-function diaSeguinte(dia: string): string {
+function emDias(dia: string, n: number): string {
   const d = new Date(`${dia}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + 1)
+  d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+const diaSeguinte = (dia: string) => emDias(dia, 1)
+// Sem a pessoa escolher, a cobrança de uma espera fica para daqui a 3 dias.
+const DIAS_ATE_COBRAR = 3
 
 const ACAO_DA_LINHA =
   'flex min-h-11 items-center rounded-full bg-secondary px-4 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
@@ -56,7 +60,7 @@ export const TodayPage: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [savingActionId, setSavingActionId] = useState<string | null>(null)
   const [aberta, setAberta] = useState<string | null>(null)
-  const [esperando, setEsperando] = useState<{ id: string; quem: string } | null>(null)
+  const [esperando, setEsperando] = useState<{ id: string; quem: string; cobrar: string } | null>(null)
   const [escolhendo, setEscolhendo] = useState(false)
   const [fechando, setFechando] = useState(false)
 
@@ -105,6 +109,15 @@ export const TodayPage: React.FC = () => {
   const jaMarcado = useCallback(
     (a: ActionItem) => a.kind === 'compromisso' && a.planned_date === todayStr,
     [todayStr],
+  )
+
+  // Em Esperando, com o dia de cobrar chegado ou passado.
+  const cobrarHoje = useMemo(
+    () =>
+      actions.filter(
+        (a) => a.status === 'aguardando' && Boolean(a.planned_date) && (a.planned_date as string) <= todayStr,
+      ),
+    [actions, todayStr],
   )
 
   const principal = useMemo(
@@ -189,16 +202,26 @@ export const TodayPage: React.FC = () => {
   const mudarEstado = (id: string, status: ActionStatus) =>
     gravar(id, () => actionService.updateStatus(id, status), 'Não foi possível gravar')
 
-  const esperarAlguem = (a: ActionItem, quem: string) =>
+  const esperarAlguem = (a: ActionItem, quem: string, cobrar: string) =>
     gravar(
       a.id,
       async () => {
-        await tirarDeHoje(a)
-        await actionService.updateStatus(a.id, 'aguardando', quem.trim())
+        await actionService.updateStatus(a.id, 'aguardando', quem.trim(), cobrar)
         setEsperando(null)
         setAberta(null)
       },
       'Não foi possível marcar a espera',
+    )
+
+  // Chegou o que eu esperava: o avanço volta a ficar aberto.
+  const chegou = (a: ActionItem) =>
+    gravar(a.id, () => actionService.updateStatus(a.id, 'pronta'), 'Não foi possível gravar')
+
+  const cobrarDeNovo = (a: ActionItem, dia: string) =>
+    gravar(
+      a.id,
+      () => actionService.updateStatus(a.id, 'aguardando', a.waiting_for || undefined, dia),
+      'Não foi possível guardar a nova data',
     )
 
   const paraAmanha = (a: ActionItem) =>
@@ -340,7 +363,7 @@ export const TodayPage: React.FC = () => {
                               className="flex flex-wrap items-center gap-2"
                               onSubmit={(e) => {
                                 e.preventDefault()
-                                void esperarAlguem(action, esperando.quem)
+                                void esperarAlguem(action, esperando.quem, esperando.cobrar)
                               }}
                             >
                               <Input
@@ -348,9 +371,20 @@ export const TodayPage: React.FC = () => {
                                 aria-label="De quem ou do quê você está esperando?"
                                 placeholder="De quem ou do quê?"
                                 value={esperando.quem}
-                                onChange={(e) => setEsperando({ id: action.id, quem: e.target.value })}
-                                className="min-h-11 min-w-0 flex-1"
+                                onChange={(e) => setEsperando({ ...esperando, quem: e.target.value })}
+                                className="min-h-11 w-full sm:w-auto sm:min-w-0 sm:flex-1"
                               />
+                              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                                Cobrar em
+                                <Input
+                                  type="date"
+                                  aria-label="Cobrar em"
+                                  min={todayStr}
+                                  value={esperando.cobrar}
+                                  onChange={(e) => setEsperando({ ...esperando, cobrar: e.target.value })}
+                                  className="min-h-11 w-auto"
+                                />
+                              </label>
                               <Button
                                 type="submit"
                                 className="min-h-11"
@@ -376,7 +410,13 @@ export const TodayPage: React.FC = () => {
                                 type="button"
                                 className={ACAO_DA_LINHA}
                                 disabled={savingActionId !== null}
-                                onClick={() => setEsperando({ id: action.id, quem: action.waiting_for || '' })}
+                                onClick={() =>
+                                  setEsperando({
+                                    id: action.id,
+                                    quem: action.waiting_for || '',
+                                    cobrar: emDias(todayStr, DIAS_ATE_COBRAR),
+                                  })
+                                }
                               >
                                 Estou esperando alguém
                               </button>
@@ -416,6 +456,15 @@ export const TodayPage: React.FC = () => {
             </div>
           )}
         </AvancoPrincipalCard>
+
+        <CobrarHoje
+          itens={cobrarHoje}
+          hoje={todayStr}
+          proximaSugerida={emDias(todayStr, DIAS_ATE_COBRAR)}
+          ocupadoId={savingActionId}
+          onChegou={(a) => void chegou(a)}
+          onAdiar={(a, dia) => void cobrarDeNovo(a, dia)}
+        />
 
         <FolhaDeEscolha
           open={escolhendo}

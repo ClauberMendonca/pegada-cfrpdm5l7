@@ -699,6 +699,66 @@ async function main() {
   })
   confere('lote atômico de operações', lote.status === 200, lote)
 
+  // --- Lote de capturas com origem, desfeito inteiro ---
+  const textos = Array.from({ length: 12 }, (_, i) => '[Outro app · Lista] item ' + i)
+  const impLote = await http('POST', '/backend/v1/pegada/lote', {
+    token: t,
+    body: { atomico: true, operacoes: textos.map((texto) => ({ op: 'capturar', entrada: { texto } })) },
+  })
+  const idsImp = (impLote.json?.resultados || []).map((r) => r.resultado?.captura_id).filter(Boolean)
+  confere('lote: importar 12 capturas de uma vez', impLote.status === 200 && idsImp.length === 12, impLote)
+  const descLote = await http('POST', '/backend/v1/pegada/lote', {
+    token: t,
+    body: { atomico: true, operacoes: idsImp.map((id) => ({ op: 'descartar_captura', entrada: { captura_id: id } })) },
+  })
+  confere('lote: descartar o grupo', descLote.status === 200 && Boolean(descLote.json?.lote_id), descLote)
+  const pend1 = await op('listar_capturas', {})
+  confere('lote: as descartadas saem das pendentes', !JSON.stringify(pend1.json).includes('[Outro app · Lista] item 3'), pend1)
+  const voltaLote = await http('POST', '/backend/v1/pegada/desfazer-lote/' + descLote.json?.lote_id, { token: t })
+  confere('lote: desfazer o lote inteiro', voltaLote.status === 200 && voltaLote.json?.desfeitos === 12, voltaLote)
+  const pend2 = await op('listar_capturas', {})
+  confere('lote: desfeito, voltam para a Caixa', JSON.stringify(pend2.json).includes('[Outro app · Lista] item 3'), pend2)
+  await http('POST', '/backend/v1/pegada/lote', {
+    token: t,
+    body: { atomico: true, operacoes: idsImp.map((id) => ({ op: 'descartar_captura', entrada: { captura_id: id } })) },
+  })
+
+  // --- Histórico por período ---
+  const histHoje = await op('ver_historico', { desde: emDias(0), limite: 5 })
+  confere('histórico: "desde" hoje traz eventos e avisa que tem mais', histHoje.status === 200 && histHoje.json?.resultado?.eventos?.length === 5 && histHoje.json?.resultado?.tem_mais === true, histHoje)
+  const histAmanha = await op('ver_historico', { desde: emDias(2) })
+  confere('histórico: "desde" no futuro vem vazio', histAmanha.status === 200 && histAmanha.json?.resultado?.eventos?.length === 0 && histAmanha.json?.resultado?.tem_mais === false, histAmanha)
+  const histRuim = await op('ver_historico', { desde: 'ontem' })
+  confere('histórico: data inválida é recusada', histRuim.status >= 400, histRuim)
+
+  // --- Esperando com dia de cobrar ---
+  const paraEsperar = await op('criar_avanco', { titulo: 'Orçamento da obra', tipo: 'acao', para_hoje: true })
+  const esperaId = acharId(paraEsperar.json?.resultado)
+  confere('criar avanço para esperar', paraEsperar.status === 200 && Boolean(esperaId), paraEsperar)
+  const semData = await op('mudar_situacao_avanco', { avanco_id: esperaId, situacao: 'aguardando', motivo: 'Pedreiro' })
+  confere('esperando sem data: aceita e lembra de perguntar', semData.status === 200 && Boolean(semData.json?.resultado?.dica), semData)
+  const dataRuim = await op('mudar_situacao_avanco', { avanco_id: esperaId, situacao: 'aguardando', cobrar_em: 'sexta' })
+  confere('esperando: cobrar_em inválido é recusado', dataRuim.status >= 400, dataRuim)
+  const comData = await op('mudar_situacao_avanco', { avanco_id: esperaId, situacao: 'aguardando', cobrar_em: emDias(3) })
+  confere('esperando: grava o dia de cobrar', comData.status === 200 && comData.json?.resultado?.cobrar_em === emDias(3) && !comData.json?.resultado?.dica, comData)
+  const fioAntes = await op('ver_fio_de_hoje')
+  confere('esperando: antes do dia não aparece no Hoje', fioAntes.status === 200 && !JSON.stringify(fioAntes.json).includes('Orçamento da obra'), fioAntes)
+  await op('mudar_situacao_avanco', { avanco_id: esperaId, situacao: 'aguardando', cobrar_em: emDias(-1) })
+  const fioDia = await op('ver_fio_de_hoje')
+  const cobrarHoje = fioDia.json?.resultado?.cobrar_hoje || []
+  confere('esperando: no dia volta em cobrar_hoje, com de quem', cobrarHoje.some((a) => a.id === esperaId && a.aguardando === 'Pedreiro'), fioDia)
+  const chegouOp = await op('mudar_situacao_avanco', { avanco_id: esperaId, situacao: 'pronta' })
+  const verEspera = await op('ver_avanco', { avanco_id: esperaId })
+  confere('esperando: ao chegar, a data de cobrar sai', chegouOp.status === 200 && JSON.stringify(verEspera.json).includes('"data_planejada":""'), verEspera)
+  const esperaCom = await op('criar_avanco', { titulo: 'Laudo do exame', tipo: 'espera', aguardando: 'Laboratório', cobrar_em: emDias(-1) })
+  const fioEspera = await op('ver_fio_de_hoje')
+  confere('espera criada com cobrar_em vencido aparece em cobrar_hoje', (fioEspera.json?.resultado?.cobrar_hoje || []).some((a) => a.id === acharId(esperaCom.json?.resultado)), fioEspera)
+  await op('cancelar_avanco', { avanco_id: acharId(esperaCom.json?.resultado), motivo: 'teste' })
+  await op('cancelar_avanco', { avanco_id: esperaId, motivo: 'teste' })
+  const guiaNovo = await op('ver_guia')
+  const textoGuia = JSON.stringify(guiaNovo.json)
+  confere('guiaNovo orienta fonte, lote e dia de cobrar', textoGuia.includes('FONTE:') && textoGuia.includes('LOTE:') && textoGuia.includes('ESPERANDO:') && !/Muse/.test(textoGuia), guiaNovo.json)
+
   // --- Nível 1: IA embutida ---
   // Privacidade da IA: sem ler o aviso nada é enviado; desligada, também não.
   const pedido = { token: t, body: { tipo: 'resultado', texto: 'quero correr melhor' } }

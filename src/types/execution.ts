@@ -157,6 +157,9 @@ export interface ActionItem {
   is_next_step: boolean // Próximo avanço do Hoje
   is_today_selected: boolean // Selecionada explicitamente para Hoje
   waiting_for?: string // motivo de aguardando / bloqueada
+  /** Em Esperando: desde quando espera e o dia de cobrar (AAAA-MM-DD). */
+  waiting_since?: string
+  follow_up_on?: string
   description?: string // notas/orientações de execução (opcional; ausente = vazio)
   // NUMERAÇÃO PERMANENTE: número do banco (migration 0009); ausente/0 = indisponível.
   sequence_number?: number

@@ -778,7 +778,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o fio de hoje',
       description:
-        'Mostra o dia: o avanço principal, os compromissos e o que vence hoje, e os poucos avanços escolhidos para hoje. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
+        'Mostra o dia: o avanço principal, os compromissos e o que vence hoje, os poucos avanços escolhidos para hoje e, em cobrar_hoje, o que está em Esperando e chegou o dia de cobrar. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
       schema: { type: 'object', properties: {} },
       run: function (ctx) {
         var app = ctx.app
@@ -804,6 +804,8 @@ function pegadaRota(e) {
         }
         for (var i = 0; i < open.length; i++) {
           var v = actionView(app, open[i], purpose, cache)
+          // Quem está em Esperando só volta ao dia em cobrar_hoje, mais abaixo.
+          if (v.status === 'aguardando') continue
           if (v.principal) out.principal = v
           else if (v.tipo === 'compromisso' && v.data_planejada === today) out.compromissos.push(v)
           else if (v.prazo && v.prazo <= today && !v.para_hoje) out.vencendo.push(v)
@@ -1322,27 +1324,36 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o histórico',
       description:
-        'Mostra quem fez o quê, mais recente primeiro: a pessoa, a IA embutida ou cada agente. Cada item pode ser desfeito enquanto ninguém mexeu de novo no mesmo registro.',
+        'Mostra quem fez o quê, mais recente primeiro: a pessoa, a IA embutida ou cada agente. Cada item pode ser desfeito enquanto ninguém mexeu de novo no mesmo registro. Use "desde" para ver um período; tem_mais=true avisa que o limite cortou a lista.',
       schema: {
         type: 'object',
         properties: {
-          limite: { type: 'integer', minimum: 1, maximum: 200 },
+          limite: { type: 'integer', minimum: 1, maximum: 500 },
+          desde: { type: 'string', description: 'data AAAA-MM-DD: só o que aconteceu a partir desse dia' },
           resultado_id: { type: 'string', description: 'o histórico de um resultado, de todos que participam' },
         },
       },
       run: function (ctx, input) {
+        var desde = str(input.desde)
+        if (desde && !isDate(desde)) throw rule('DATA_INVALIDA', 'Use a data no formato AAAA-MM-DD.')
+        var quando = desde ? ' && created >= {:d}' : ''
+        var corte = desde + ' 00:00:00.000Z'
         if (str(input.resultado_id)) {
           var pr = findResultado(ctx.app, str(input.resultado_id), ctx.userId)
+          var limR = Math.min(500, parseInt(input.limite, 10) || 50)
           var evs = ctx.app.findRecordsByFilter(
             'audit_events',
-            'project_id = {:p}',
+            'project_id = {:p}' + quando,
             '-created',
-            Math.min(200, parseInt(input.limite, 10) || 50),
+            limR + 1,
             0,
-            { p: pr.id },
+            { p: pr.id, d: corte },
           )
+          var maisR = evs.length > limR
+          if (maisR) evs = evs.slice(0, limR)
           var nomes = {}
           return {
+            tem_mais: maisR,
             eventos: evs.map(function (ev) {
               var quem = ev.getString('user_id')
               if (!nomes[quem]) nomes[quem] = nomeDe(ctx.app, quem)
@@ -1357,15 +1368,18 @@ function pegadaRota(e) {
             }),
           }
         }
+        var lim = Math.min(500, parseInt(input.limite, 10) || 30)
         var list = ctx.app.findRecordsByFilter(
           'audit_events',
-          'user_id = {:u}',
+          'user_id = {:u}' + quando,
           '-created',
-          Math.min(200, parseInt(input.limite, 10) || 30),
+          lim + 1,
           0,
-          { u: ctx.userId },
+          { u: ctx.userId, d: corte },
         )
-        return { eventos: list.map(eventView) }
+        var mais = list.length > lim
+        if (mais) list = list.slice(0, lim)
+        return { tem_mais: mais, eventos: list.map(eventView) }
       },
     },
 
@@ -1403,7 +1417,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Capturar',
       description:
-        'Guarda qualquer coisa que surgiu, sem classificar. Use para tudo que ainda não tem lugar; o processamento vem depois.',
+        'Guarda qualquer coisa que surgiu, sem classificar. Use para tudo que ainda não tem lugar; o processamento vem depois. Ao trazer itens de outro app, comece o texto com a origem entre colchetes, por exemplo "[Microsoft To Do · Compras] Trocar a lâmpada": a Caixa agrupa por essa origem. Vários de uma vez vão por executar_em_lote.',
       schema: {
         type: 'object',
         required: ['texto'],
@@ -2007,8 +2021,29 @@ function pegadaRota(e) {
         if (!datas.ok) throw rule(datas.codigo, datas.mensagem)
         patch.waiting_since = datas.valor.waiting_since
         patch.follow_up_on = datas.valor.follow_up_on
+        var cobrar = patch.follow_up_on
+        if (to === 'aguardando') {
+          // Quem espera não está fazendo: sai do Hoje até o dia de cobrar.
+          patch.is_today_selected = false
+          patch.is_next_step = false
+        }
         ctx.update(a, patch)
-        return { resumo: 'Avanço ' + label(a) + ' → ' + to, avanco_id: a.id }
+        var saida = {
+          resumo:
+            'Avanço ' +
+            label(a) +
+            ' → ' +
+            to +
+            (cobrar ? ', cobrar em ' + cobrar.slice(8, 10) + '/' + cobrar.slice(5, 7) : ''),
+          avanco_id: a.id,
+        }
+        if (to === 'aguardando') {
+          saida.cobrar_em = cobrar
+          if (!cobrar)
+            saida.dica =
+              'Sem dia de cobrar, a espera some de vista. Pergunte "cobro quando?" e chame de novo com cobrar_em.'
+        }
+        return saida
       },
     },
 
@@ -4152,7 +4187,9 @@ function pegadaRota(e) {
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
-    'ESPERANDO: ao mover algo para Esperando, diga de quem (aguardando) e pergunte quando cobrar (cobrar_em). De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar.',
+    'FONTE: só vale como fato o que a pessoa disse nesta conversa ou o que o Pegada devolve agora. Nota sua, memória de outra conversa, resumo ou relato de terceiros sem a mensagem original é pista, não fato. Antes de registrar, mudar ou avisar alguém por causa de uma pista assim, confirme com a pessoa em uma pergunta ("você comentou que X: ainda vale?"). Se agiu sobre algo que não era verdade, diga, desfaça com desfazer e anote com registrar_insight.',
+    'ESPERANDO: toda espera tem dono e dia de cobrar. Ao mover um avanço para Esperando ou criar uma Espera, grave de quem ou do quê e pergunte "cobro quando?"; grave em cobrar_em. De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar: pergunte se chegou (mudar_situacao_avanco para pronta) ou se cobra de novo em outro dia (mudar_situacao_avanco para aguardando com novo cobrar_em). Se a pessoa não quiser data, respeite.',
+    'LOTE: quando for repetir a mesma operação em mais de 5 itens (importar de outro app, limpar a Caixa, concluir vários), use executar_em_lote, até 50 por chamada. Na Caixa, nunca descarte ou processe em massa por conta própria: agrupe por origem ou assunto, mostre a contagem e dois ou três exemplos de cada grupo, proponha um destino por grupo e espere o sim. O que precisa de decisão de verdade continua indo um por vez. Depois diga quantos foram e que dá para desfazer o lote inteiro.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
     'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
     'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app.',
@@ -4471,7 +4508,8 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'O que eu tenho hoje?', voce: 'ver_roteiro com momento manha.' },
     { a_pessoa_diz: 'Vamos fechar o dia', voce: 'ver_roteiro com momento noite.' },
     { a_pessoa_diz: 'Quero X até tal data', voce: 'criar_resultado, escrito como estado alcançado, com prazo. Pergunte de qual vontade ou responsabilidade nasce.' },
-    { a_pessoa_diz: 'Estou esperando fulano', voce: 'criar_avanco do tipo espera, ou mudar_situacao_avanco.' },
+    { a_pessoa_diz: 'Estou esperando fulano', voce: 'criar_avanco do tipo espera, ou mudar_situacao_avanco para aguardando, com de quem e cobrar_em. Pergunte "cobro quando?".' },
+    { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
     { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois, ou decidir_resultado com futuro.' },
     { a_pessoa_diz: 'Como estou indo?', voce: 'ver_roteiro com momento semana, depois ver_resumo_semana.' },
     { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
@@ -4544,7 +4582,7 @@ function pegadaRota(e) {
       name: 'executar_em_lote',
       title: 'Executar em lote',
       description:
-        'Executa até 50 operações de uma vez (ex.: processar várias capturas). atomico=true faz tudo ou nada.',
+        'Executa até 50 operações de uma vez, com um único lote_id no histórico, que a pessoa desfaz inteiro. Use sempre que for repetir a mesma operação em mais de 5 itens: importar capturas de outro app, descartar ou processar várias capturas, concluir vários avanços. Acima de 50, mande outro lote. atomico=true faz tudo ou nada; sem ele, cada item responde por si.',
       inputSchema: {
         type: 'object',
         required: ['operacoes'],

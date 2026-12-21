@@ -8,7 +8,6 @@ import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { useTituloDaAba } from '@/components/Ficha'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { criarAgente, mcpUrl, mudarEscoposDoAgente, op, revogarAgente } from '@/lib/pegada/api'
 
 interface AgentRow {
@@ -20,14 +19,9 @@ interface AgentRow {
   last_used_at: string
 }
 
-type Qual = 'duet' | 'chatgpt' | 'outro'
 type Poder = 'executa' | 'propoe' | 'consulta'
 
-const QUAIS: { id: Qual; nome: string; linha: string }[] = [
-  { id: 'duet', nome: 'Claude Duet', linha: 'O agente da Anthropic, pelos conectores da sua conta Claude' },
-  { id: 'chatgpt', nome: 'ChatGPT', linha: 'Conector personalizado' },
-  { id: 'outro', nome: 'Outro agente', linha: 'Qualquer um que fale MCP' },
-]
+const AGENTE = 'Claude Duet'
 
 const PODERES: { id: Poder; nome: string; linha: string; escopos: string[] }[] = [
   {
@@ -218,9 +212,8 @@ function Insights() {
 }
 
 /** O passo a passo depois de criar: o token aparece uma vez só. */
-function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFechar: () => void }) {
+function ComoLigar({ token, onFechar }: { token: string; onFechar: () => void }) {
   const url = mcpUrl()
-  const urlComChave = `${url}/${token}`
   return (
     <section
       aria-label="Como ligar"
@@ -232,61 +225,31 @@ function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFec
         A chave abaixo aparece só agora. Quem tem a chave age no seu Pegada: trate como uma senha.
       </p>
 
-      {qual === 'duet' && (
-        <ol className="list-decimal space-y-4 pl-5 text-sm text-foreground">
-          <li>
-            Na sua conta Claude, abra Conectores (claude.ai/customize/connectors), toque em "Adicionar" e depois em
-            "Adicionar conector personalizado". O Duet usa os conectores da conta: se o Pegada já está lá, desligue
-            o antigo antes, para não ficar com dois.
-          </li>
-          <li className="space-y-2">
-            <p>Cole este endereço e continue:</p>
-            <Bloco>{url}</Bloco>
-            <Copiar texto={url} rotulo="Copiar o endereço" />
-          </li>
-          <li className="space-y-2">
-            <p>
-              Em "Método de login", escolha "Chave de API", cole a chave abaixo e envie como "Authorization: Bearer".
-              Não cole a chave na conversa.
-            </p>
-            <Bloco>{token}</Bloco>
-            <Copiar texto={token} rotulo="Copiar a chave" />
-          </li>
-          <li>
-            Enquanto você pega confiança, deixe o Claude pedir aprovação a cada ação. "Permitir sempre" fica para
-            depois.
-          </li>
-          <li>Abra o Duet e teste: "o que eu tenho para hoje no Pegada?"</li>
-        </ol>
-      )}
-
-      {qual === 'chatgpt' && (
-        <ol className="list-decimal space-y-4 pl-5 text-sm text-foreground">
-          <li>No ChatGPT, abra as configurações de conectores e adicione um conector personalizado (MCP).</li>
-          <li className="space-y-2">
-            <p>Cole este endereço. Ele já leva a chave, então não compartilhe:</p>
-            <Bloco>{urlComChave}</Bloco>
-            <Copiar texto={urlComChave} rotulo="Copiar o endereço" />
-          </li>
-          <li>Teste: "o que eu tenho para hoje no Pegada?"</li>
-        </ol>
-      )}
-
-      {qual === 'outro' && (
-        <div className="space-y-3 text-sm text-foreground">
-          <p>Servidor MCP por HTTP (Streamable HTTP):</p>
+      <ol className="list-decimal space-y-4 pl-5 text-sm text-foreground">
+        <li>
+          Na sua conta Claude, abra Conectores (claude.ai/customize/connectors), toque em "Adicionar" e depois em
+          "Adicionar conector personalizado". O Duet usa os conectores da conta: se o Pegada já está lá, desligue
+          o antigo antes, para não ficar com dois.
+        </li>
+        <li className="space-y-2">
+          <p>Cole este endereço e continue:</p>
           <Bloco>{url}</Bloco>
-          <p>Cabeçalho de autenticação:</p>
-          <Bloco>{`Authorization: Bearer ${token}`}</Bloco>
-          <div className="flex flex-wrap gap-2">
-            <Copiar texto={url} rotulo="Copiar o endereço" />
-            <Copiar texto={token} rotulo="Copiar a chave" />
-          </div>
-          <p className="text-muted-foreground">
-            Se o agente só aceita um endereço, use {url}/{'{chave}'}.
+          <Copiar texto={url} rotulo="Copiar o endereço" />
+        </li>
+        <li className="space-y-2">
+          <p>
+            Em "Método de login", escolha "Chave de API", cole a chave abaixo e envie como "Authorization: Bearer".
+            Não cole a chave na conversa.
           </p>
-        </div>
-      )}
+          <Bloco>{token}</Bloco>
+          <Copiar texto={token} rotulo="Copiar a chave" />
+        </li>
+        <li>
+          Enquanto você pega confiança, deixe o Claude pedir aprovação a cada ação. "Permitir sempre" fica para
+          depois.
+        </li>
+        <li>Abra o Duet e teste: "o que eu tenho para hoje no Pegada?"</li>
+      </ol>
 
       <Button variant="ghost" className="min-h-11" onClick={onFechar}>
         Já liguei
@@ -298,10 +261,8 @@ function ComoLigar({ qual, token, onFechar }: { qual: Qual; token: string; onFec
 export default function AgentesPage() {
   useTituloDaAba('Agentes de IA')
   const [agentes, setAgentes] = useState<AgentRow[] | null>(null)
-  const [qual, setQual] = useState<Qual>('duet')
   const [poder, setPoder] = useState<Poder>('executa')
-  const [nome, setNome] = useState('')
-  const [novo, setNovo] = useState<{ qual: Qual; token: string } | null>(null)
+  const [novo, setNovo] = useState<{ token: string } | null>(null)
   const [ocupado, setOcupado] = useState(false)
 
   const carregar = useCallback(async () => {
@@ -330,11 +291,9 @@ export default function AgentesPage() {
 
   const ligar = () =>
     agir(async () => {
-      const padrao = QUAIS.find((q) => q.id === qual)!.nome
       const escopos = PODERES.find((p) => p.id === poder)!.escopos
-      const r = await criarAgente(nome.trim() || (qual === 'outro' ? 'Meu agente' : padrao), escopos)
-      setNovo({ qual, token: r.token })
-      setNome('')
+      const r = await criarAgente(AGENTE, escopos)
+      setNovo({ token: r.token })
     })
 
   const ativos = (agentes || []).filter((a) => a.status === 'ativo')
@@ -357,7 +316,7 @@ export default function AgentesPage() {
         </p>
       </header>
 
-      {novo && <ComoLigar qual={novo.qual} token={novo.token} onFechar={() => setNovo(null)} />}
+      {novo && <ComoLigar token={novo.token} onFechar={() => setNovo(null)} />}
 
       {agentes === null ? (
         <div className="flex justify-center py-12 text-muted-foreground">
@@ -423,7 +382,7 @@ export default function AgentesPage() {
 
       <section aria-label="Ligar um agente" className="space-y-4 rounded-[20px] border border-border bg-card p-5">
         <h2 className="text-[17px] font-semibold text-foreground">
-          {ativos.length ? 'Ligar outro agente' : 'Ligue o seu agente'}
+          {ativos.length ? `Ligar o ${AGENTE} de novo` : `Ligue o ${AGENTE}`}
         </h2>
         {ativos.length === 0 && (
           <p className="text-sm text-muted-foreground">
@@ -431,24 +390,6 @@ export default function AgentesPage() {
             já ligado ao resultado certo.
           </p>
         )}
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-foreground">Qual agente?</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {QUAIS.map((q) => (
-              <button
-                key={q.id}
-                type="button"
-                aria-pressed={qual === q.id}
-                className={`${escolha} ${qual === q.id ? marcada : solta}`}
-                onClick={() => setQual(q.id)}
-              >
-                <span className="text-base font-medium text-foreground">{q.nome}</span>
-                <span className="text-[13px] text-muted-foreground">{q.linha}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-foreground">O que ele pode fazer?</legend>
@@ -468,18 +409,8 @@ export default function AgentesPage() {
           </div>
         </fieldset>
 
-        {qual === 'outro' && (
-          <Input
-            aria-label="Nome do agente"
-            value={nome}
-            placeholder="Nome do agente"
-            maxLength={120}
-            onChange={(e) => setNome(e.target.value)}
-          />
-        )}
-
         <Button className="min-h-11" disabled={ocupado} onClick={ligar}>
-          Ligar {qual === 'outro' ? 'o agente' : `o ${QUAIS.find((q) => q.id === qual)!.nome}`}
+          Ligar o {AGENTE}
         </Button>
       </section>
     </div>

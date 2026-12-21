@@ -47,7 +47,7 @@ const diaSeguinte = (dia: string) => emDias(dia, 1)
 const DIAS_ATE_COBRAR = 3
 
 const ACAO_DA_LINHA =
-  'flex min-h-11 items-center rounded-full bg-secondary px-4 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
+  'flex min-h-11 items-center rounded-md bg-secondary px-4 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
 
 export const TodayPage: React.FC = () => {
   const { user } = useAuth()
@@ -291,7 +291,7 @@ export const TodayPage: React.FC = () => {
               </Button>
             </div>
             {tambemHoje.length > 0 ? (
-              <ul className="overflow-hidden rounded-[20px] border border-border bg-card">
+              <ul className="overflow-hidden rounded-2xl border border-border bg-card">
                 {tambemHoje.map((action, i) => {
                   const feito = action.status === 'feita'
                   const resultado =
@@ -435,7 +435,7 @@ export const TodayPage: React.FC = () => {
                 })}
               </ul>
             ) : (
-              <p className="rounded-[20px] border border-border bg-card px-4 py-4 text-sm text-muted-foreground">
+              <p className="rounded-2xl border border-border bg-card px-4 py-4 text-sm text-muted-foreground">
                 Nada mais escolhido para hoje. Toque em Adicionar para escolher poucos outros.
               </p>
             )}

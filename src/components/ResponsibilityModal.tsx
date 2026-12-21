@@ -230,7 +230,7 @@ export function ResponsibilityModal({
                 onClick={() => setContext('vida')}
                 className={cn(
                   'min-h-11 flex-1',
-                  context === 'vida' && 'border-primary ring-1 ring-primary',
+                  context === 'vida' && 'border-faisca-tinta ring-1 ring-faisca-tinta',
                 )}
               >
                 <Heart className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -244,7 +244,7 @@ export function ResponsibilityModal({
                 onClick={() => setContext('trabalho')}
                 className={cn(
                   'min-h-11 flex-1',
-                  context === 'trabalho' && 'border-primary ring-1 ring-primary',
+                  context === 'trabalho' && 'border-faisca-tinta ring-1 ring-faisca-tinta',
                 )}
               >
                 <Briefcase className="mr-2 h-4 w-4" aria-hidden="true" />

@@ -63,7 +63,7 @@ export function FioESemana({ className }: { className?: string }) {
         {p ? (
           <div className="flex flex-col pl-[7px]">
             {nos.map((n, i) => (
-              <div key={n.rotulo} className="relative border-l-2 border-primary pb-[18px] pl-[18px]">
+              <div key={n.rotulo} className="relative border-l-2 border-faisca-tinta pb-[18px] pl-[18px]">
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -124,7 +124,7 @@ export function SuaSemana({
   const maior = Math.max(1, ...semana.map((d) => d.feitos + d.planejados))
 
   return (
-      <div className="flex flex-col gap-3.5 rounded-[20px] border border-border bg-card p-[18px]" data-sua-semana>
+      <div className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-[18px]" data-sua-semana>
         <div className="flex items-baseline justify-between">
           <p className="text-base font-semibold text-foreground">Sua semana</p>
           <p className="text-[13px] text-muted-foreground">
@@ -158,7 +158,7 @@ export function SuaSemana({
           })}
         </div>
         <p className="text-[13px] leading-snug text-muted-foreground">
-          Laranja é o que já foi feito. O resto está planejado.
+          Verde é o que já foi feito. O resto está planejado.
         </p>
       </div>
   )

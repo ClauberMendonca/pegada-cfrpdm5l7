@@ -40,7 +40,7 @@ export function ComQuemEsta({ dados, onMudou }: Props) {
   }
   const eu = dados.pessoas.find((p) => p.eu)
   const outras = dados.pessoas.filter((p) => p.id !== dados.responsavel.id && !p.eu)
-  const BOTAO = 'h-11 gap-1.5 rounded-full'
+  const BOTAO = 'h-11 gap-1.5 rounded-md'
 
   return (
     <div
@@ -144,7 +144,7 @@ export function ComQuemEsta({ dados, onMudou }: Props) {
           />
           <Button
             disabled={ocupado}
-            className="h-11 rounded-full"
+            className="h-11 rounded-md"
             onClick={() => void fazer(() => juntos.devolver(dados.id, motivo.trim()), 'Avanço devolvido.')}
           >
             Devolver

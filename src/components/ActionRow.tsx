@@ -78,7 +78,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-primary/30 bg-accent px-2.5 text-[13px] font-medium text-accent-foreground"
+            className="rounded-md border-faisca-tinta/30 bg-accent px-2.5 text-[13px] font-medium text-accent-foreground"
           >
             Pronto
           </Badge>
@@ -87,7 +87,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-pegada-info/30 bg-pegada-info-bg px-2.5 text-[13px] font-medium text-pegada-info"
+            className="rounded-md border-pegada-info/30 bg-pegada-info-bg px-2.5 text-[13px] font-medium text-pegada-info"
           >
             Em andamento
           </Badge>
@@ -96,7 +96,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-pegada-warning/30 bg-pegada-warning-bg px-2.5 text-[13px] font-medium text-pegada-warning"
+            className="rounded-md border-pegada-warning/30 bg-pegada-warning-bg px-2.5 text-[13px] font-medium text-pegada-warning"
           >
             Aguardando
           </Badge>
@@ -105,7 +105,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-destructive/30 bg-pegada-danger-bg px-2.5 text-[13px] font-medium text-destructive"
+            className="rounded-md border-destructive/30 bg-pegada-danger-bg px-2.5 text-[13px] font-medium text-destructive"
           >
             Bloqueado
           </Badge>
@@ -114,7 +114,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-border bg-muted px-2.5 text-[13px] font-medium text-muted-foreground"
+            className="rounded-md border-border bg-muted px-2.5 text-[13px] font-medium text-muted-foreground"
           >
             Feito
           </Badge>
@@ -123,7 +123,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
         return (
           <Badge
             variant="outline"
-            className="rounded-full border-border px-2.5 text-[13px] font-medium text-muted-foreground line-through"
+            className="rounded-md border-border px-2.5 text-[13px] font-medium text-muted-foreground line-through"
           >
             Cancelado
           </Badge>
@@ -198,8 +198,8 @@ export const ActionRow: React.FC<ActionRowProps> = ({
       className={cn(
         'group relative rounded-2xl border bg-card p-4 transition-colors duration-150 sm:p-5',
         isNextAdvance
-          ? 'border-primary/30 border-l-4 border-l-primary bg-accent'
-          : 'border-border hover:border-primary/30',
+          ? 'border-faisca-tinta/30 bg-accent'
+          : 'border-border hover:border-faisca-tinta/30',
         (isDone || isCanceled) && 'bg-muted/50',
       )}
     >
@@ -220,8 +220,8 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             className={cn(
               'flex h-6 w-6 items-center justify-center rounded-md border-2 transition-colors duration-150',
               isDone
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-input text-transparent group-hover:border-primary',
+                ? 'border-faisca-tinta bg-primary text-primary-foreground'
+                : 'border-input text-transparent group-hover:border-faisca-tinta',
             )}
             aria-hidden="true"
           >
@@ -316,7 +316,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
               <Button
                 variant="ghost"
                 onClick={() => onOpenLogModal(action)}
-                className="min-h-11 gap-1.5 rounded-xl px-3 text-sm text-primary hover:bg-accent hover:text-primary"
+                className="min-h-11 gap-1.5 rounded-xl px-3 text-sm text-faisca-tinta hover:bg-accent hover:text-faisca-tinta"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Registrar progresso</span>
@@ -333,7 +333,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
               onClick={() => onOpenLogModal(action)}
               aria-label="Registrar progresso neste avanço"
               title="Registrar progresso neste avanço"
-              className="hidden min-h-11 gap-1.5 rounded-xl px-3 text-sm text-primary hover:bg-accent hover:text-primary sm:inline-flex"
+              className="hidden min-h-11 gap-1.5 rounded-xl px-3 text-sm text-faisca-tinta hover:bg-accent hover:text-faisca-tinta sm:inline-flex"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Registrar progresso</span>
@@ -400,7 +400,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
                     </>
                   ) : (
                     <>
-                      <Play className="h-4 w-4 text-primary" />
+                      <Play className="h-4 w-4 text-faisca-tinta" />
                       <span>Selecionar para Hoje</span>
                     </>
                   )}

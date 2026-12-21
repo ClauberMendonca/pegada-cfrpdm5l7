@@ -81,7 +81,7 @@ export function Desdobrar({ nivel, texto, rotulo, pergunta, exemplo, onCriar, on
           setAberto(true)
           if (texto) void pedir()
         }}
-        className="h-11 gap-1.5 px-2 text-sm text-primary hover:text-primary"
+        className="h-11 gap-1.5 px-2 text-sm text-ion-tinta hover:text-ion-tinta"
         data-desdobrar={nivel}
       >
         <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -91,7 +91,7 @@ export function Desdobrar({ nivel, texto, rotulo, pergunta, exemplo, onCriar, on
   }
 
   return (
-    <div className="space-y-3 rounded-[20px] border border-border bg-card p-4" data-desdobrar={nivel}>
+    <div className="space-y-3 rounded-2xl border border-border bg-card p-4" data-desdobrar={nivel}>
       {texto === undefined && !lista && (
         <div className="space-y-2">
           <label className="text-sm font-medium text-foreground" htmlFor={`desdobrar-${nivel}`}>
@@ -106,11 +106,11 @@ export function Desdobrar({ nivel, texto, rotulo, pergunta, exemplo, onCriar, on
             className="w-full rounded-2xl border border-input bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-foreground"
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={ocupado || !partida} onClick={() => void pedir()} className="gap-1.5 rounded-full">
+            <Button type="button" disabled={ocupado || !partida} onClick={() => void pedir()} className="gap-1.5 rounded-md">
               {ocupado && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               Ver sugestões
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setAberto(false)} className="rounded-full">
+            <Button type="button" variant="ghost" onClick={() => setAberto(false)} className="rounded-md">
               Fechar
             </Button>
           </div>
@@ -164,13 +164,13 @@ export function Desdobrar({ nivel, texto, rotulo, pergunta, exemplo, onCriar, on
       {(lista || texto !== undefined) && (
         <div className="flex flex-wrap gap-2">
           {lista && lista.length > 0 && (
-            <Button type="button" disabled={ocupado || quantas === 0} onClick={() => void criar()} className="gap-1.5 rounded-full">
+            <Button type="button" disabled={ocupado || quantas === 0} onClick={() => void criar()} className="gap-1.5 rounded-md">
               {ocupado && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {quantas > 1 ? `Criar ${quantas} escolhidas` : 'Criar a escolhida'}
             </Button>
           )}
           {(lista || erro) && (
-            <Button type="button" variant="outline" disabled={ocupado} onClick={() => void pedir()} className="rounded-full">
+            <Button type="button" variant="outline" disabled={ocupado} onClick={() => void pedir()} className="rounded-md">
               Outras sugestões
             </Button>
           )}
@@ -183,7 +183,7 @@ export function Desdobrar({ nivel, texto, rotulo, pergunta, exemplo, onCriar, on
               setLista(null)
               setErro(null)
             }}
-            className="rounded-full"
+            className="rounded-md"
           >
             Dispensar
           </Button>

@@ -46,7 +46,7 @@ export const ActionDescriptionBlock: React.FC<ActionDescriptionBlockProps> = ({
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => setExpanded(true)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-medium text-primary underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-medium text-faisca-tinta underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
           <span>{controlText}</span>
@@ -58,7 +58,7 @@ export const ActionDescriptionBlock: React.FC<ActionDescriptionBlockProps> = ({
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => setExpanded(false)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-medium text-primary underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-medium text-faisca-tinta underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronUp className="h-4 w-4" aria-hidden="true" />
           <span>{controlText}</span>

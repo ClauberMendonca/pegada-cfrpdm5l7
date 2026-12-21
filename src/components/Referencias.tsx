@@ -92,7 +92,7 @@ export function Referencias({ elemento, id, recarregar, className }: Props) {
   return (
     <section
       aria-label="Material de referência"
-      className={cn('space-y-3 rounded-[20px] border border-border bg-card p-4', className)}
+      className={cn('space-y-3 rounded-2xl border border-border bg-card p-4', className)}
       data-referencias={elemento}
     >
       <div className="flex items-center justify-between gap-3">
@@ -102,7 +102,7 @@ export function Referencias({ elemento, id, recarregar, className }: Props) {
           {lista && lista.length > 0 && <span className="font-normal text-muted-foreground">{lista.length}</span>}
         </h4>
         {!novo && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setNovo(true)} className="h-11 gap-1.5 rounded-full">
+          <Button type="button" size="sm" variant="outline" onClick={() => setNovo(true)} className="h-11 gap-1.5 rounded-md">
             <Plus className="h-4 w-4" aria-hidden="true" />
             Anexar
           </Button>
@@ -145,7 +145,7 @@ export function Referencias({ elemento, id, recarregar, className }: Props) {
                   disabled={ocupado}
                   aria-label={`Remover anexo: ${r.titulo || r.texto.slice(0, 40) || r.endereco}`}
                   onClick={() => void remover(r.id)}
-                  className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary"
+                  className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -165,7 +165,7 @@ export function Referencias({ elemento, id, recarregar, className }: Props) {
                 aria-pressed={tipo === t.valor}
                 onClick={() => setTipo(t.valor)}
                 className={cn(
-                  'h-11 rounded-full px-3.5 text-sm font-medium',
+                  'h-11 rounded-md px-3.5 text-sm font-medium',
                   tipo === t.valor ? 'bg-foreground text-background' : 'border border-input bg-card text-foreground',
                 )}
               >
@@ -204,11 +204,11 @@ export function Referencias({ elemento, id, recarregar, className }: Props) {
               type="button"
               disabled={ocupado || (!titulo.trim() && !texto.trim() && !endereco.trim())}
               onClick={() => void salvar()}
-              className="rounded-full"
+              className="rounded-md"
             >
               Guardar anexo
             </Button>
-            <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setNovo(false)} className="rounded-full">
+            <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setNovo(false)} className="rounded-md">
               Cancelar
             </Button>
           </div>

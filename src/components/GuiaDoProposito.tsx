@@ -52,7 +52,7 @@ export function GuiaDoProposito({ onUsar }: { onUsar: (frase: string) => void })
   }
 
   return (
-    <div className="rounded-[20px] border border-border bg-card" data-guia-proposito>
+    <div className="rounded-2xl border border-border bg-card" data-guia-proposito>
       <button
         type="button"
         aria-expanded={aberto}
@@ -107,7 +107,7 @@ export function GuiaDoProposito({ onUsar }: { onUsar: (frase: string) => void })
               variant="ghost"
               disabled={ocupado || respondidas < 2}
               onClick={() => void formular()}
-              className="h-11 gap-1.5 px-2 text-sm text-primary hover:text-primary"
+              className="h-11 gap-1.5 px-2 text-sm text-ion-tinta hover:text-ion-tinta"
             >
               {ocupado ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -153,7 +153,7 @@ export function GuiaDoProposito({ onUsar }: { onUsar: (frase: string) => void })
                 onUsar(frase.trim())
                 setAberto(false)
               }}
-              className="rounded-full"
+              className="rounded-md"
             >
               Usar esta frase
             </Button>

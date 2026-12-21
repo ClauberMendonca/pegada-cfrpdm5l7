@@ -147,7 +147,7 @@ export function LixeiraPage() {
                   <label className="flex h-11 w-8 shrink-0 cursor-pointer items-center justify-center">
                     <input
                       type="checkbox"
-                      className="h-5 w-5 accent-[#D2551E]"
+                      className="h-5 w-5 accent-[hsl(var(--primary))]"
                       checked={Boolean(marcados[item.id])}
                       onChange={(e) => setMarcados((m) => ({ ...m, [item.id]: e.target.checked }))}
                       aria-label={`Marcar ${item.titulo}`}
@@ -167,7 +167,7 @@ export function LixeiraPage() {
                     disabled={ocupado}
                     aria-label={`Restaurar ${item.titulo}`}
                     title="Restaurar"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-input bg-card text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
                     <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
                   </button>

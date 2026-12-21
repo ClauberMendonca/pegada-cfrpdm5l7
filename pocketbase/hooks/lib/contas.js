@@ -158,18 +158,18 @@ function enviar(app, para, assunto, paragrafos, botao) {
   try {
     var meta = app.settings().meta
     var html =
-      '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.5;color:#17130F;max-width:520px">'
+      '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.5;color:#0A0C0F;max-width:520px">'
     for (var i = 0; i < paragrafos.length; i++) html += '<p>' + esc(paragrafos[i]) + '</p>'
     if (botao && botao.url)
       html +=
         '<p><a href="' +
         esc(botao.url) +
-        '" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#17130F;color:#F6F1E7;text-decoration:none;font-weight:600">' +
+        '" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#0A0C0F;color:#F4F5F2;text-decoration:none;font-weight:600">' +
         esc(botao.texto) +
-        '</a></p><p style="font-size:13px;color:#6b635a">Se o botão não abrir, copie este endereço: ' +
+        '</a></p><p style="font-size:13px;color:#5D656D">Se o botão não abrir, copie este endereço: ' +
         esc(botao.url) +
         '</p>'
-    html += '<p style="font-size:13px;color:#6b635a">Pegada: cada passo com o seu porquê.</p></div>'
+    html += '<p style="font-size:13px;color:#5D656D">Pegada: cada passo com o seu porquê.</p></div>'
     var msg = new MailerMessage({
       from: { address: meta.senderAddress, name: meta.senderName || 'Pegada' },
       to: [{ address: para }],

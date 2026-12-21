@@ -46,7 +46,7 @@ const ProtectedRoutes = () => {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <div className="w-8 h-8 border-2 border-faisca-tinta border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-medium">Iniciando sistema...</span>
         </div>
       </div>

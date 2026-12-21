@@ -185,7 +185,7 @@ export const ProgressLogModal: React.FC<ProgressLogModalProps> = ({
   if (savedStep) {
     return (
       <Dialog open onOpenChange={(open) => !open && handleSuggestionDone('dismissed')}>
-        <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-[20px] bg-card text-foreground">
+        <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-2xl bg-card text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-semibold text-foreground">
               <Check className="h-5 w-5 text-pegada-success" aria-hidden="true" />
@@ -210,7 +210,7 @@ export const ProgressLogModal: React.FC<ProgressLogModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && closeAll()}>
-      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-[20px] bg-card text-foreground">
+      <DialogContent className="max-w-[min(680px,calc(100vw-16px))] rounded-2xl bg-card text-foreground">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-foreground">
             Registrar progresso
@@ -257,13 +257,13 @@ export const ProgressLogModal: React.FC<ProgressLogModalProps> = ({
               <label
                 className={`flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors duration-150 ${
                   logType === 'executei'
-                    ? 'border-primary bg-accent text-accent-foreground ring-1 ring-primary'
+                    ? 'border-faisca-tinta bg-accent text-accent-foreground ring-1 ring-faisca-tinta'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Flame className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <Flame className="h-4 w-4 text-faisca-tinta" aria-hidden="true" />
                     <span className="text-base font-semibold text-foreground">Executei</span>
                   </div>
                   <RadioGroupItem value="executei" className="sr-only" />

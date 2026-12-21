@@ -218,7 +218,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
     arquivado: 'arquivado',
   }
   const BOTAO =
-    'flex h-11 items-center gap-1.5 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+    'flex h-11 items-center gap-1.5 rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
   return (
     <>

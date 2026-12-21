@@ -27,15 +27,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Outfit', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        display: [
-          'Outfit',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'Segoe UI',
-          'sans-serif',
-        ],
+        sans: ['Geist', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Sora', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['Geist Mono', 'ui-monospace', 'SF Mono', 'Menlo', 'monospace'],
       },
       colors: {
         border: 'hsl(var(--border) / <alpha-value>)',
@@ -81,6 +75,16 @@ export default {
           border: 'hsl(var(--sidebar-border) / <alpha-value>)',
           ring: 'hsl(var(--sidebar-ring) / <alpha-value>)',
         },
+        'tinta-3': 'hsl(var(--tinta-3) / <alpha-value>)',
+        'faisca-tinta': 'hsl(var(--faisca-tinta) / <alpha-value>)',
+        'faisca-suave': 'hsl(var(--faisca-suave) / <alpha-value>)',
+        ion: {
+          DEFAULT: 'hsl(var(--ion) / <alpha-value>)',
+          foreground: 'hsl(var(--sobre-ion) / <alpha-value>)',
+          tinta: 'hsl(var(--ion-tinta) / <alpha-value>)',
+          suave: 'hsl(var(--ion-suave) / <alpha-value>)',
+        },
+        alerta: 'hsl(var(--alerta) / <alpha-value>)',
         'pegada-info': 'hsl(var(--pegada-info-hsl) / <alpha-value>)',
         'pegada-info-bg': 'hsl(var(--pegada-info-bg-hsl) / <alpha-value>)',
         'pegada-warning': 'hsl(var(--pegada-warning-hsl) / <alpha-value>)',
@@ -97,9 +101,13 @@ export default {
         },
       },
       borderRadius: {
+        // Cantos precisos: 4 em selos e teclas, 8 em botões e campos, 14 em cartões.
+        sm: '4px',
+        md: '8px',
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        xl: '10px',
+        '2xl': 'var(--radius)',
+        '3xl': 'var(--radius)',
       },
       transitionProperty: {
         width: 'width',
@@ -107,7 +115,7 @@ export default {
       },
       boxShadow: {
         subtle: '0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03)',
-        elevation: '0 4px 20px rgba(0, 0, 0, 0.05)',
+        elevation: 'var(--pegada-elevacao)',
       },
       transitionTimingFunction: {
         apple: 'cubic-bezier(0.42, 0, 0.58, 1)',

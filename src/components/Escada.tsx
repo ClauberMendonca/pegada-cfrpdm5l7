@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 const BOTAO =
-  'inline-flex h-11 items-center gap-1.5 rounded-full border border-input bg-card px-3.5 text-sm font-medium text-foreground hover:bg-secondary'
+  'inline-flex h-11 items-center gap-1.5 rounded-md border border-input bg-card px-3.5 text-sm font-medium text-foreground hover:bg-secondary'
 
 interface Props {
   /** Para onde "Para quê?" leva (o degrau de cima) e o nome dele, para leitores de tela. */

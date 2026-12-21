@@ -212,7 +212,7 @@ export const StrategySection: React.FC<StrategySectionProps> = ({
                 aria-expanded={isOpen}
                 aria-label={`${isOpen ? 'Recolher' : 'Abrir'} ${strategy.title}`}
                 onClick={() => setExpanded((prev) => ({ ...prev, [strategy.id]: !isOpen }))}
-                className={`flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary ${FOCO}`}
+                className={`flex h-11 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary ${FOCO}`}
               >
                 <ChevronDown
                   className={`h-4 w-4 transition-transform ${isOpen ? '' : '-rotate-90'}`}

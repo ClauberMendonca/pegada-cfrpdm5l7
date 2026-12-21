@@ -94,7 +94,7 @@ export const PessoasPage: React.FC = () => {
       <header className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-primary ring-1 ring-primary/20"
+          className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-faisca-tinta ring-1 ring-faisca-tinta/20"
         >
           <Users className="h-5 w-5" />
         </span>

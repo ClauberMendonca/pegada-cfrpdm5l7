@@ -89,7 +89,7 @@ function ContextoChip({ className }: { className?: string }) {
           type="button"
           aria-label={`Contexto: ${atual.label}. Trocar contexto`}
           className={cn(
-            'flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors duration-200',
+            'flex min-h-11 items-center gap-1.5 rounded-md border px-4 text-sm font-medium transition-colors duration-200',
             contextFilter === 'todos'
               ? 'border-input bg-transparent text-foreground hover:bg-secondary'
               : 'border-foreground bg-foreground text-background',
@@ -130,15 +130,14 @@ function ContaMenu({ comNome }: { comNome?: boolean }) {
           type="button"
           aria-label="Conta"
           className={cn(
-            'flex min-h-11 items-center gap-3 rounded-full text-left transition-colors duration-200 hover:bg-secondary',
+            'flex min-h-11 items-center gap-3 rounded-md text-left transition-colors duration-200 hover:bg-secondary',
             comNome ? 'w-full pr-3' : '',
             FOCO,
           )}
         >
           <span
             aria-hidden="true"
-            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-semibold"
-            style={{ background: 'var(--pegada-ink)', color: 'var(--pegada-on-ink)' }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-display text-base font-semibold text-foreground"
           >
             {avatarUrl ? (
               <img src={avatarUrl} alt="" className="h-11 w-11 rounded-full object-cover" />
@@ -211,7 +210,7 @@ function BotaoBusca({ comTexto }: { comTexto?: boolean }) {
       onClick={abrirBusca}
       aria-label="Buscar em tudo"
       className={cn(
-        'flex min-h-11 items-center gap-2 rounded-full border border-input text-sm text-muted-foreground transition-colors duration-200 hover:bg-secondary hover:text-foreground',
+        'flex min-h-11 items-center gap-2 rounded-md border border-input text-sm text-muted-foreground transition-colors duration-200 hover:bg-secondary hover:text-foreground',
         comTexto ? 'w-72 px-4' : 'w-11 justify-center',
         FOCO,
       )}
@@ -266,7 +265,7 @@ export default function Layout() {
           type="button"
           onClick={abrirCaptura}
           className={cn(
-            'mt-6 flex min-h-12 items-center justify-between gap-2 rounded-full bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
+            'mt-6 flex min-h-12 items-center justify-between gap-2 rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
             FOCO,
           )}
         >
@@ -296,12 +295,12 @@ export default function Layout() {
                     : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
                 )}
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
+                <Icon className={cn('h-5 w-5', aqui && 'text-faisca-tinta')} aria-hidden="true" />
                 <span>{item.label}</span>
                 {item.destino === 'caixa' && pendentes > 0 && (
                   <span
                     aria-label={`${pendentes} para decidir`}
-                    className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground"
+                    className="ml-auto rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground"
                   >
                     {pendentes}
                   </span>
@@ -358,7 +357,7 @@ export default function Layout() {
         aria-label="Principal"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-center">
+        <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
           {NAV.slice(0, 2).map((item) => (
             <ItemInferior key={item.to} {...item} aqui={lugar.destino === item.destino} />
           ))}
@@ -368,7 +367,7 @@ export default function Layout() {
               onClick={abrirCaptura}
               aria-label="Capturar"
               className={cn(
-                '-mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-card transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
+                'flex h-[52px] w-[52px] items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
                 FOCO,
               )}
             >
@@ -404,19 +403,16 @@ const ItemInferior: React.FC<ItemNav & { aqui: boolean; aviso?: number }> = ({
     to={to}
     aria-current={aqui ? 'page' : undefined}
     className={cn(
-      'flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+      'relative flex min-h-16 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
       aqui ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground',
     )}
   >
-    <span
-      aria-hidden="true"
-      className={cn(
-        'relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200',
-        aqui ? 'bg-secondary' : 'bg-transparent',
-      )}
-    >
+    {/* O lugar atual ganha um traço verde-volt em cima. */}
+    {aqui && <span aria-hidden="true" className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 bg-faisca-tinta" />}
+    <span aria-hidden="true" className="relative flex h-7 w-12 items-center justify-center">
       <Icon className="h-5 w-5" />
-      {aviso > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-primary" />}
+      {/* Losango: há propostas do agente ou capturas para decidir. */}
+      {aviso > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rotate-45 scale-[0.86] bg-ion" />}
     </span>
     <span>
       {label}

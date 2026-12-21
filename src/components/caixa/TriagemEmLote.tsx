@@ -163,7 +163,7 @@ export function TriagemEmLote({ pendentes, onMudou, onSair }: Props) {
           const visiveis = inteiros.has(chave) ? g.itens : g.itens.slice(0, VISIVEIS_POR_GRUPO)
           const nome = g.origem || 'Capturadas por você'
           return (
-            <li key={chave} className="rounded-[20px] border border-border bg-card" data-grupo-de-capturas={chave}>
+            <li key={chave} className="rounded-2xl border border-border bg-card" data-grupo-de-capturas={chave}>
               <div className="flex min-h-14 items-center gap-3 px-4">
                 <Checkbox
                   checked={estado}
@@ -235,7 +235,7 @@ export function TriagemEmLote({ pendentes, onMudou, onSair }: Props) {
         <div
           role="region"
           aria-label="O que fazer com as marcadas"
-          className="sticky bottom-20 z-10 space-y-2 rounded-[20px] border border-border bg-card p-3 shadow-lg lg:bottom-4"
+          className="sticky bottom-20 z-10 space-y-2 rounded-2xl border border-border bg-card p-3 shadow-lg lg:bottom-4"
           data-barra-da-triagem
         >
           <div className="flex items-center justify-between gap-2 pl-1">

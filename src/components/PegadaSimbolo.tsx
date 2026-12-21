@@ -1,57 +1,25 @@
-// Marca do Pegada: "Por quê? Ação." Um ponto de interrogação cujo ponto é o
-// triângulo de dar partida. O gancho segue a cor do texto (escuro no tema
-// claro, claro no tema escuro) e o triângulo é a única peça laranja.
-// Sobre fundo laranja, use sobreLaranja: gancho areia e triângulo terra.
+// Marca do Pegada: dois sinais de avanço. O primeiro é o passo da pessoa e segue
+// a cor do texto. O segundo é o passo que o agente soma, em verde-volt
+// (faisca-tinta: #c8ff2e no tema escuro, #456600 no claro, para continuar visível).
 
-/** O símbolo. Abaixo de 24 px, passe `pequeno`: o desenho é mais compacto. */
-export function PegadaSimbolo({
-  className,
-  pequeno = false,
-  sobreLaranja = false,
-}: {
-  className?: string
-  pequeno?: boolean
-  sobreLaranja?: boolean
-}) {
-  const gancho = sobreLaranja ? '#F4EEE6' : 'currentColor'
-  const triangulo = sobreLaranja ? '#17130F' : '#D2551E'
+const PASSO_DA_PESSOA = '4,10 18,10 36,32 18,54 4,54 22,32'
+const PASSO_DO_AGENTE = '28,10 42,10 60,32 42,54 28,54 46,32'
+
+/** O símbolo. Com `mono`, os dois traços seguem a cor do texto. */
+export function PegadaSimbolo({ className, mono = false }: { className?: string; mono?: boolean }) {
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden="true" focusable="false">
-      <path
-        d={
-          pequeno
-            ? 'M33 27A17 17 0 1 1 62.63 38.38C56.38 45.32 50 38.59 50 47V47'
-            : 'M31.5 30A18.5 18.5 0 1 1 63.75 42.38C56.94 49.94 50 43.34 50 52.5V54.5'
-        }
-        fill="none"
-        stroke={gancho}
-        strokeWidth={pequeno ? 18.5 : 16}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d={pequeno ? 'M44.75 71.65L44.75 86.85L61.15 79.25Z' : 'M46 75.9L46 90.1L59.4 83Z'}
-        fill={triangulo}
-        stroke={triangulo}
-        strokeWidth="8"
-        strokeLinejoin="round"
-      />
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
+      <polygon points={PASSO_DA_PESSOA} fill="currentColor" />
+      <polygon points={PASSO_DO_AGENTE} fill={mono ? 'currentColor' : 'hsl(var(--faisca-tinta))'} />
     </svg>
   )
 }
 
-/** O nome "pegada", nas letras próprias da marca. A altura vem da classe. */
+/** O nome "pegada", em Sora 600 convertido em contornos. A altura vem da classe. */
 export function PegadaNome({ className }: { className?: string }) {
   return (
-    <svg viewBox="-10 -63.5 378 127" className={className} role="img" aria-label="pegada" focusable="false">
-      <path
-        d="M6.5 -20V47 M6.5 0A20 20 0 1 1 46.5 0A20 20 0 1 1 6.5 0Z M67.5 0H107.5A20 20 0 1 0 100.88 14.86 M168.5 -20V27A20 20 0 0 1 133.64 40.38 M128.5 0A20 20 0 1 1 168.5 0A20 20 0 1 1 128.5 0Z M229.5 -20V20 M189.5 0A20 20 0 1 1 229.5 0A20 20 0 1 1 189.5 0Z M290.5 -47V20 M250.5 0A20 20 0 1 1 290.5 0A20 20 0 1 1 250.5 0Z M351.5 -20V20 M311.5 0A20 20 0 1 1 351.5 0A20 20 0 1 1 311.5 0Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="13"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg viewBox="0 0 167 64" className={className} role="img" aria-label="pegada" focusable="false">
+      <path transform="translate(2 46)" d="M3.5 8.8V-23.9H8.3V-13.6L7.6 -13.6Q7.7 -17.3 9.1 -19.7Q10.4 -22.2 12.7 -23.4Q14.9 -24.6 17.7 -24.6Q20.2 -24.6 22.3 -23.7Q24.3 -22.8 25.8 -21.1Q27.3 -19.4 28.1 -17.2Q28.8 -15 28.8 -12.4V-11.5Q28.8 -8.9 28.1 -6.7Q27.3 -4.5 25.8 -2.8Q24.4 -1.1 22.3 -0.2Q20.2 0.8 17.7 0.8Q15 0.8 12.8 -0.3Q10.6 -1.4 9.2 -3.8Q7.8 -6.2 7.7 -9.9L9.6 -6.9V8.8ZM16.1 -4.4Q18.1 -4.4 19.6 -5.3Q21.1 -6.3 21.9 -8Q22.7 -9.7 22.7 -12Q22.7 -14.2 21.9 -15.9Q21.1 -17.6 19.6 -18.5Q18.1 -19.5 16.1 -19.5Q14.3 -19.5 12.8 -18.7Q11.3 -17.9 10.4 -16.4Q9.4 -14.8 9.4 -12.7V-10.9Q9.4 -8.8 10.4 -7.4Q11.4 -5.9 12.9 -5.1Q14.4 -4.4 16.1 -4.4Z M43.4 0.8Q40.3 0.8 38 -0.2Q35.7 -1.3 34.2 -3Q32.6 -4.8 31.9 -7Q31.1 -9.2 31.1 -11.5V-12.4Q31.1 -14.7 31.9 -17Q32.6 -19.2 34.2 -20.9Q35.7 -22.7 37.9 -23.7Q40.2 -24.7 43.1 -24.7Q47 -24.7 49.6 -23Q52.2 -21.3 53.5 -18.6Q54.9 -15.8 54.9 -12.7V-10.4H33.7V-14.2H51L49.1 -12.4Q49.1 -14.7 48.5 -16.3Q47.8 -17.9 46.5 -18.8Q45.1 -19.7 43.1 -19.7Q41.1 -19.7 39.7 -18.7Q38.3 -17.8 37.5 -16.1Q36.8 -14.3 36.8 -11.9Q36.8 -9.7 37.5 -7.9Q38.2 -6.2 39.7 -5.2Q41.1 -4.2 43.4 -4.2Q45.6 -4.2 47 -5.1Q48.4 -6 48.8 -7.3H54.4Q53.9 -4.9 52.4 -3Q50.9 -1.2 48.6 -0.2Q46.3 0.8 43.4 0.8Z M67.7 9.4Q66 9.4 64.2 9.3Q62.5 9.2 60.9 9V3.8Q62.5 4 64.3 4.2Q66.1 4.3 67.7 4.3Q70.7 4.3 72.5 3.6Q74.3 2.9 75.2 1.4Q76 -0.1 76 -2.5V-7.2L77.3 -10.2Q77.2 -6.8 76 -4.5Q74.8 -2.2 72.6 -1Q70.5 0.2 67.8 0.2Q65.3 0.2 63.3 -0.7Q61.3 -1.6 59.8 -3.3Q58.4 -4.9 57.6 -7.1Q56.8 -9.3 56.8 -11.8V-12.7Q56.8 -15.3 57.7 -17.4Q58.5 -19.6 60 -21.2Q61.5 -22.9 63.5 -23.7Q65.6 -24.6 68.1 -24.6Q71 -24.6 73.2 -23.4Q75.4 -22.1 76.6 -19.7Q77.9 -17.2 78 -13.7L76.9 -13.6V-23.9H81.8V-2.8Q81.8 1.5 80.3 4.2Q78.8 6.9 75.7 8.2Q72.6 9.4 67.7 9.4ZM69.5 -5.1Q71.3 -5.1 72.7 -5.9Q74.2 -6.6 75.1 -8.1Q75.9 -9.6 75.9 -11.7V-13.3Q75.9 -15.3 75 -16.7Q74.1 -18.1 72.7 -18.9Q71.2 -19.6 69.5 -19.6Q67.6 -19.6 66.1 -18.7Q64.6 -17.8 63.8 -16.1Q63 -14.5 63 -12.3Q63 -10.1 63.8 -8.4Q64.6 -6.8 66.1 -5.9Q67.6 -5.1 69.5 -5.1Z M101.4 0V-7.1H100.4V-15Q100.4 -17 99.4 -18Q98.4 -19.1 96.3 -19.1Q95.2 -19.1 93.6 -19Q92.1 -19 90.5 -18.9Q89 -18.8 87.7 -18.7V-23.9Q88.7 -24 90 -24.1Q91.3 -24.2 92.6 -24.2Q94 -24.2 95.2 -24.2Q98.8 -24.2 101.3 -23.3Q103.8 -22.3 105 -20.2Q106.2 -18.1 106.2 -14.8V0ZM93.7 0.6Q91.1 0.6 89.2 -0.3Q87.2 -1.2 86.1 -2.9Q85.1 -4.7 85.1 -7.1Q85.1 -9.7 86.3 -11.4Q87.6 -13.1 90 -13.9Q92.3 -14.7 95.5 -14.7H101V-11.1H95.4Q93.3 -11.1 92.2 -10Q91.1 -9 91.1 -7.4Q91.1 -5.7 92.2 -4.7Q93.3 -3.7 95.4 -3.7Q96.7 -3.7 97.8 -4.2Q98.9 -4.7 99.6 -5.8Q100.3 -6.9 100.4 -8.8L101.9 -7.1Q101.7 -4.6 100.7 -2.9Q99.7 -1.2 97.9 -0.3Q96.2 0.6 93.7 0.6Z M121.2 0.8Q118.6 0.8 116.5 -0.1Q114.4 -1.1 112.9 -2.7Q111.4 -4.4 110.5 -6.6Q109.7 -8.8 109.7 -11.4V-12.3Q109.7 -14.9 110.5 -17.1Q111.3 -19.4 112.8 -21.1Q114.3 -22.7 116.3 -23.7Q118.4 -24.6 121 -24.6Q123.8 -24.6 125.9 -23.4Q128.1 -22.2 129.3 -19.8Q130.6 -17.4 130.7 -13.7L128.9 -15.8V-32.1H135.1V0H130.2V-10.1H131.3Q131.1 -6.5 129.8 -4.1Q128.4 -1.6 126.2 -0.4Q124 0.8 121.2 0.8ZM122.5 -4.4Q124.3 -4.4 125.8 -5.2Q127.3 -6 128.2 -7.5Q129.1 -9.1 129.1 -11.2V-13Q129.1 -15.1 128.2 -16.5Q127.3 -18 125.8 -18.7Q124.3 -19.5 122.5 -19.5Q120.6 -19.5 119 -18.5Q117.5 -17.6 116.7 -15.9Q115.8 -14.2 115.8 -11.9Q115.8 -9.6 116.7 -7.9Q117.5 -6.2 119.1 -5.3Q120.6 -4.4 122.5 -4.4Z M154.9 0V-7.1H153.9V-15Q153.9 -17 152.9 -18Q151.9 -19.1 149.8 -19.1Q148.7 -19.1 147.2 -19Q145.6 -19 144.1 -18.9Q142.5 -18.8 141.3 -18.7V-23.9Q142.3 -24 143.6 -24.1Q144.8 -24.2 146.2 -24.2Q147.5 -24.2 148.7 -24.2Q152.4 -24.2 154.8 -23.3Q157.3 -22.3 158.5 -20.2Q159.8 -18.1 159.8 -14.8V0ZM147.2 0.6Q144.6 0.6 142.7 -0.3Q140.8 -1.2 139.7 -2.9Q138.6 -4.7 138.6 -7.1Q138.6 -9.7 139.9 -11.4Q141.2 -13.1 143.5 -13.9Q145.9 -14.7 149 -14.7H154.6V-11.1H149Q146.9 -11.1 145.8 -10Q144.6 -9 144.6 -7.4Q144.6 -5.7 145.8 -4.7Q146.9 -3.7 149 -3.7Q150.2 -3.7 151.3 -4.2Q152.4 -4.7 153.1 -5.8Q153.8 -6.9 153.9 -8.8L155.4 -7.1Q155.2 -4.6 154.2 -2.9Q153.2 -1.2 151.5 -0.3Q149.8 0.6 147.2 0.6Z" fill="currentColor" />
     </svg>
   )
 }

@@ -21,7 +21,7 @@ interface Props {
 }
 
 const ACAO =
-  'flex min-h-11 items-center rounded-full bg-secondary px-4 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
+  'flex min-h-11 items-center rounded-md bg-secondary px-4 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
 
 const curto = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
@@ -34,7 +34,7 @@ export function CobrarHoje({ itens, hoje, proximaSugerida, ocupadoId, onChegou, 
         <h2 className="text-[17px] font-semibold text-foreground">Cobrar hoje</h2>
         <p className="text-sm text-muted-foreground">Você estava esperando. Chegou, ou cobra de novo?</p>
       </div>
-      <ul className="overflow-hidden rounded-[20px] border border-border bg-card">
+      <ul className="overflow-hidden rounded-2xl border border-border bg-card">
         {itens.map((a, i) => {
           const atrasado = Boolean(a.follow_up_on) && (a.follow_up_on as string) < hoje
           return (

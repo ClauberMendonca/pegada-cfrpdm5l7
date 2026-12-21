@@ -685,7 +685,7 @@ export const GlobalTimerIndicator: React.FC<{ className?: string }> = ({ classNa
         disabled={isReconciling || pending !== null}
         title={error || undefined}
         aria-label={`Relógio com problema: ${error}. Reconfirmar`}
-        className={`flex h-11 items-center gap-2 rounded-full border border-destructive/40 px-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ''}`}
+        className={`flex h-11 items-center gap-2 rounded-md border border-destructive/40 px-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ''}`}
       >
         <Timer className="h-4 w-4 shrink-0" aria-hidden="true" />
         {isReconciling ? 'Confirmando…' : 'Reconfirmar'}
@@ -713,7 +713,7 @@ export const GlobalTimerIndicator: React.FC<{ className?: string }> = ({ classNa
       data-relogio-no-topo
       title={`${pausado ? 'Pausado' : 'Correndo'}: ${nome}`}
       aria-label={`Relógio ${pausado ? 'pausado' : 'correndo'} em ${nome}: ${relogio}. Abrir`}
-      className={`flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-3.5 text-sm font-semibold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ''}`}
+      className={`flex h-11 shrink-0 items-center gap-2 rounded-md bg-secondary px-3.5 text-sm font-semibold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ''}`}
     >
       <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
         {!pausado && (

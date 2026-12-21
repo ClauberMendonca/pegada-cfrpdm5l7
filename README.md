@@ -39,7 +39,7 @@ O GitHub roda os mesmos testes em cada pull request (`.github/workflows/testes.y
 
 ## Agentes de IA (nível 2)
 
-A pessoa liga o agente dela (Muse, Claude, ChatGPT ou outro) em **Agentes de IA**, no menu do avatar. Cada agente recebe uma chave própria e fala com o servidor MCP em `/backend/v1/pegada/mcp` (Streamable HTTP, `Authorization: Bearer pgd_...`, ou a chave no fim do endereço). Os escopos dizem o que ele pode; excluir e compartilhar sempre passam por confirmação; tudo fica no Histórico e pode ser desfeito. O desenho completo está em `design/pegada-agentes.md`.
+A pessoa liga o agente dela (o Claude Duet por padrão, ou outro que fale MCP) em **Agentes de IA**, no menu do avatar. Cada agente recebe uma chave própria e fala com o servidor MCP em `/backend/v1/pegada/mcp` (Streamable HTTP, `Authorization: Bearer pgd_...`, ou a chave no fim do endereço). Os escopos dizem o que ele pode; excluir e compartilhar sempre passam por confirmação; tudo fica no Histórico e pode ser desfeito. O desenho completo está em `design/pegada-agentes.md`.
 
 ## IA embutida (nível 1)
 

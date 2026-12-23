@@ -890,6 +890,24 @@ function pegadaRota(e) {
   }
 
   /** Quanto tempo levou, em minutos inteiros (0 limpa). */
+  // Conclusão em dia passado: registro retroativo ("fiz isto em tal dia").
+  // O guarda de conclusão (action-completion.pb.js) sempre grava o agora do
+  // servidor e preserva o que já existe; por isso o dia pedido é gravado
+  // direto na coluna, depois da gravação normal. Meio-dia de Brasília, para
+  // o dia valer em qualquer fuso próximo.
+  function fixarConclusao(ctx, a, dia) {
+    dia = str(dia)
+    if (!isDate(dia)) throw rule('DATA_INVALIDA', 'concluido_em deve ser AAAA-MM-DD.')
+    if (dia > todayFor(ctx.app, ctx.userId))
+      throw rule('CONCLUSAO_NO_FUTURO', 'concluido_em não pode ser um dia que ainda não chegou.')
+    ctx.app
+      .db()
+      .newQuery('UPDATE actions SET completed_at = {:d} WHERE id = {:id}')
+      .bind({ d: dia + ' 15:00:00.000Z', id: a.id })
+      .execute()
+    return dia
+  }
+
   function minutosDe(v) {
     var n = parseInt(v, 10)
     if (isNaN(n) || n < 0 || n > 24 * 60)
@@ -2530,6 +2548,10 @@ function pegadaRota(e) {
           cobrar_em: { type: 'string', description: "em Esperando: AAAA-MM-DD, ou '' para limpar" },
           o_que_ficou: { type: 'string', maxLength: 3000, description: 'o rastro: o que ficou deste avanço' },
           levou_minutos: { type: 'integer', minimum: 0, maximum: 1440, description: 'quanto tempo levou (0 limpa)' },
+          concluido_em: {
+            type: 'string',
+            description: 'só em avanço já feito: corrige o dia real da conclusão, AAAA-MM-DD (hoje ou antes)',
+          },
         },
       },
       run: function (ctx, input) {
@@ -2578,7 +2600,10 @@ function pegadaRota(e) {
           patch.waiting_since = datas.valor.waiting_since
           patch.follow_up_on = datas.valor.follow_up_on
         }
+        if (str(input.concluido_em) && a.getString('status') !== 'feita')
+          throw rule('AINDA_ABERTO', 'concluido_em só vale para um avanço já feito. Para concluir em um dia passado, use concluir_avanco com concluido_em.')
         ctx.update(a, patch)
+        if (str(input.concluido_em)) fixarConclusao(ctx, a, input.concluido_em)
         return { resumo: 'Editou o avanço ' + label(a), avanco_id: a.id }
       },
     },
@@ -2726,7 +2751,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Concluir avanço',
       description:
-        'Marca um avanço como concluído. Dois campos opcionais guardam o caminho: o_que_ficou (o rastro: o que a pessoa aprendeu, decidiu ou quer tentar depois; sobe para o Rastro do Resultado) e levou_minutos (quanto tempo levou; a Revisão soma por Vontade, Responsabilidade e Resultado). Pergunte "o que ficou?" quando o avanço for de aprender, decidir ou testar; não insista.',
+        'Marca um avanço como concluído. Dois campos opcionais guardam o caminho: o_que_ficou (o rastro: o que a pessoa aprendeu, decidiu ou quer tentar depois; sobe para o Rastro do Resultado) e levou_minutos (quanto tempo levou; a Revisão soma por Vontade, Responsabilidade e Resultado). Pergunte "o que ficou?" quando o avanço for de aprender, decidir ou testar; não insista. Para registrar depois algo que já foi feito, passe concluido_em com o dia real (AAAA-MM-DD, hoje ou antes); sem ele, vale o dia de hoje.',
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -2734,6 +2759,10 @@ function pegadaRota(e) {
           avanco_id: S_ID,
           o_que_ficou: { type: 'string', maxLength: 3000 },
           levou_minutos: { type: 'integer', minimum: 0, maximum: 1440 },
+          concluido_em: {
+            type: 'string',
+            description: 'só para registrar depois o que já foi feito: o dia real da conclusão, AAAA-MM-DD (hoje ou antes)',
+          },
         },
       },
       run: function (ctx, input) {
@@ -2745,6 +2774,7 @@ function pegadaRota(e) {
         var feito = { status: 'feita', trail: trail || undefined, is_next_step: false }
         if (has(input, 'levou_minutos')) feito.spent_minutes = minutosDe(input.levou_minutos)
         ctx.update(a, feito)
+        var concluidoEm = str(input.concluido_em) ? fixarConclusao(ctx, a, input.concluido_em) : ''
         var projId = a.getString('project_id')
         var passou = a.getString('delegated_by')
         if (passou && passou !== ctx.userId) {
@@ -2759,8 +2789,10 @@ function pegadaRota(e) {
         return {
           resumo:
             'Concluiu ' + KIND_LABEL[kind] + ' ' + label(a) +
+            (concluidoEm ? ', feito em ' + dataCurta(concluidoEm) : '') +
             (proxima ? '. A próxima vez ficou para ' + dataCurta(proxima.quando) : ''),
           avanco_id: a.id,
+          concluido_em: concluidoEm || undefined,
           proxima: proxima,
           dica: trail ? '' : 'Se ficou algo deste avanço (aprendizado, decisão, ideia), grave com editar_avanco em o_que_ficou.',
           rodada: fimDeRodada(ctx, projId),

@@ -47,11 +47,22 @@ function escapeId(id: string): string {
   return id.replace(/'/g, "\\'")
 }
 
+// Os ids vão no endereço da consulta: em lotes, para a lista de quem já decidiu
+// centenas de capturas não estourar o tamanho do endereço e voltar vazia.
+const IDS_POR_CONSULTA = 40
+
 async function listByIds<T>(collection: string, ids: string[], ownerId: string): Promise<T[]> {
   if (ids.length === 0) return []
-  const idFilter = ids.map((id) => `id = '${escapeId(id)}'`).join(' || ')
-  const filter = `user_id = '${escapeId(ownerId)}' && (${idFilter})`
-  return pb.collection(collection).getFullList<T>({ filter })
+  const lotes: string[][] = []
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) lotes.push(ids.slice(i, i + IDS_POR_CONSULTA))
+  const partes = await Promise.all(
+    lotes.map((lote) => {
+      const idFilter = lote.map((id) => `id = '${escapeId(id)}'`).join(' || ')
+      const filter = `user_id = '${escapeId(ownerId)}' && (${idFilter})`
+      return pb.collection(collection).getFullList<T>({ filter })
+    }),
+  )
+  return partes.flat()
 }
 
 /**

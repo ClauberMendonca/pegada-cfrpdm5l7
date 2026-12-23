@@ -239,20 +239,23 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         setProjectId(defaultProjectId || '')
         setStatus('pronta')
         setIsNextStep(false)
-        setIsTodaySelected(true)
         setWaitingFor('')
         setKind('acao')
         setDescription('')
-        // FATIA 5B1 — Novo SEM plano: data/hora/fuso vazios (nunca Hoje/prazo/
-        // 00:00/hora atual/data inferida); fuso é capturado só na 1ª escolha.
-        setPlanned(EMPTY_PLANNED)
+        // Avanço novo nasce para hoje, como antes; um toque em outro dia muda.
+        const fusoNovo = plannedTimezoneOrFallback(user?.timezone ?? '')
+        setPlanned({
+          date: todayInZone(ownerTimezone(user?.timezone)),
+          time: '',
+          timezone: fusoNovo.timezone,
+        })
         setPlannedOriginal(EMPTY_PLANNED)
-        setPlannedUtcFallback(false)
+        setPlannedUtcFallback(fusoNovo.usedFallback)
         setPlannedPendingInvalid(false)
         setPlannedError(null)
       }
     }
-  }, [isOpen, actionToEdit, defaultContext, defaultProjectId])
+  }, [isOpen, actionToEdit, defaultContext, defaultProjectId, user?.timezone])
 
   // BLOCO 5 — criação (vs edição): edições de ações existentes NÃO são
   // bloqueadas por projeto encerrado (vínculo antigo permanece preservado).

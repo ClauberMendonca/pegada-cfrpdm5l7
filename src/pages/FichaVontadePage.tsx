@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
-import { Desdobrar } from '@/components/Desdobrar'
 import { Ficha, FichaNaoEncontrada } from '@/components/Ficha'
 import { Triade } from '@/components/Triade'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
@@ -21,7 +20,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { op } from '@/lib/pegada/api'
 import { fichaDoAvanco, fichaDoResultado } from '@/lib/pegada/enderecos'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import pb from '@/lib/pocketbase/client'
@@ -154,20 +152,6 @@ export function FichaVontadePage() {
                   contexto={vontade.context === 'vida' ? 'vida' : 'trabalho'}
                   em={vontade.title}
                   onCriado={() => void carregar()}
-                />
-                <Desdobrar
-                  nivel="vontade"
-                  texto={vontade.title}
-                  rotulo="Desdobrar em resultados"
-                  onCriar={async (s) => {
-                    await op('criar_resultado', {
-                      titulo: s.titulo,
-                      prazo: /^\d{4}-\d{2}-\d{2}$/.test(s.prazo || '') ? s.prazo : '',
-                      vontade_id: vontade.id,
-                      situacao: 'futuro',
-                    })
-                  }}
-                  onCriados={mudou}
                 />
               </>
             )}

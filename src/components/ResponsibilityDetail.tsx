@@ -9,8 +9,6 @@ import { Ficha } from '@/components/Ficha'
 import { Triade } from '@/components/Triade'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
 import { fichaDoAvanco, fichaDoResultado } from '@/lib/pegada/enderecos'
-import { Desdobrar } from '@/components/Desdobrar'
-import { op as pegadaOp } from '@/lib/pegada/api'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircle, Loader2 } from 'lucide-react'
@@ -140,23 +138,6 @@ export const ResponsibilityDetail: React.FC<ResponsibilityDetailProps> = ({
                   contexto={responsibility.context === 'vida' ? 'vida' : 'trabalho'}
                   em={responsibility.title}
                   onCriado={() => void loadHierarchy(responsibility.id)}
-                />
-                <Desdobrar
-                  nivel="responsabilidade"
-                  texto={responsibility.title}
-                  rotulo="Desdobrar em resultados"
-                  onCriar={async (s) => {
-                    await pegadaOp('criar_resultado', {
-                      titulo: s.titulo,
-                      prazo: /^\d{4}-\d{2}-\d{2}$/.test(s.prazo || '') ? s.prazo : '',
-                      responsabilidade_id: responsibility.id,
-                      situacao: 'futuro',
-                    })
-                  }}
-                  onCriados={() => {
-                    void loadHierarchy(responsibility.id)
-                    onChanged?.()
-                  }}
                 />
                 <p className="px-1 text-[13px] text-muted-foreground">
                   Os resultados sugeridos entram em “Depois”. Você ativa quando for a hora.

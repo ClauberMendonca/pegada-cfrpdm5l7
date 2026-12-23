@@ -20,12 +20,9 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useGlobalFilter } from '@/contexts/FilterContext'
-import { useTimer } from '@/contexts/TimeContext'
 import { LifeWorkContext } from '@/types/execution'
 import { cn } from '@/lib/utils'
 import { PegadaNome, PegadaSimbolo } from '@/components/PegadaSimbolo'
-import { GlobalTimerIndicator } from '@/components/TimeControl'
-import { AvisoIAHost } from '@/components/AvisoIAHost'
 import { RastroPromptHost } from '@/components/RastroPromptHost'
 import { GlobalCaptureHost, abrirCaptura } from '@/components/GlobalCaptureHost'
 import { BuscaGlobal, abrirBusca } from '@/components/BuscaGlobal'
@@ -227,7 +224,6 @@ function BotaoBusca({ comTexto }: { comTexto?: boolean }) {
 }
 
 export default function Layout() {
-  const { running, error } = useTimer()
   const location = useLocation()
   const navigate = useNavigate()
   const lugar = lugarDe(location.pathname)
@@ -321,8 +317,7 @@ export default function Layout() {
           <header className="flex h-14 items-center justify-between gap-3 px-5 lg:hidden">
             <div className="flex items-center gap-2">
               <PegadaSimbolo className="h-8 w-8 shrink-0 text-foreground" />
-              {/* Com o relógio ligado, ele toma o lugar do nome: cabe no celular sem cobrir nada. */}
-              {running || error ? <GlobalTimerIndicator /> : <PegadaNome className="h-6 w-auto text-foreground" />}
+              <PegadaNome className="h-6 w-auto text-foreground" />
             </div>
             <div className="flex items-center gap-2">
               <BotaoBusca />
@@ -333,7 +328,6 @@ export default function Layout() {
           </header>
           {/* Computador: chip de contexto no topo do conteúdo */}
           <div className="hidden items-center justify-end gap-3 px-10 pt-4 lg:flex">
-            <GlobalTimerIndicator />
             <BotaoBusca comTexto />
             <Sino />
             <ContextoChip />
@@ -387,7 +381,6 @@ export default function Layout() {
 
       <GlobalCaptureHost />
       <BuscaGlobal />
-      <AvisoIAHost />
     </div>
   )
 }

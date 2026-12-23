@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Loader2, Play } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { op } from '@/lib/pegada/api'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { actionService, notificarMudanca } from '@/services/actionService'
-import { timeService } from '@/services/timeService'
 import { FioEmNotas, notasDoFio } from '@/components/FioEmNotas'
 import { useGlobalFilter } from '@/contexts/FilterContext'
 
@@ -162,21 +161,6 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                   <Check className="h-5 w-5" aria-hidden="true" />
                 )}
                 Concluir
-              </button>
-              <button
-                type="button"
-                disabled={ocupado}
-                aria-label="Iniciar cronômetro"
-                title="Iniciar cronômetro"
-                onClick={() =>
-                  executar(async () => {
-                    await timeService.start('action', principal.id)
-                    toast.success('Cronômetro iniciado')
-                  })
-                }
-                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-md border border-input transition-colors duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-              >
-                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
               </button>
             </div>
             <button

@@ -18,7 +18,6 @@ import { responsibilityService } from '@/services/responsibilityService'
 import { wishService } from '@/services/wishService'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
 import { ArvoreHorizontal, type NoDaArvore } from '@/components/mapa/ArvoreHorizontal'
-import { Desdobrar } from '@/components/Desdobrar'
 import { Dica } from '@/components/Dica'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -870,21 +869,6 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
           })}
         </ul>
         <AdicionarNoLugar tipos={['responsabilidade']} contexto={contexto} em="Responsabilidades" />
-        {!compacta && (
-          <Desdobrar
-            nivel="papel"
-            rotulo="Partir de um papel que você vive"
-            pergunta="Que papel você vive? Conte do seu jeito."
-            exemplo="Sou pai de uma filha de 9 anos e outra de 16."
-            onCriar={async (s) => {
-              await op('criar_responsabilidade', {
-                titulo: s.titulo,
-                contexto: s.contexto === 'trabalho' ? 'trabalho' : 'vida',
-              })
-            }}
-            onCriados={() => notificarMudanca()}
-          />
-        )}
       </Ramo>
 
       <Ramo

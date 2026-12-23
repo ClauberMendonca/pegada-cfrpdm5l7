@@ -3,7 +3,6 @@ import { Settings, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { PrivacidadeIA } from '@/components/PrivacidadeIA'
 import { PerfilCard } from '@/components/conta/PerfilCard'
 import { EntradaCard } from '@/components/conta/EntradaCard'
 import { SegurancaCard } from '@/components/conta/SegurancaCard'
@@ -46,7 +45,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <PrivacidadeIA />
 
       <Card className="border-border bg-card">
         <CardHeader className="pb-4">

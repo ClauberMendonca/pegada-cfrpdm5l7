@@ -8,20 +8,17 @@ import { ActionRow } from '@/components/ActionRow'
 import { ActionModal } from '@/components/ActionModal'
 import { ProgressLogModal } from '@/components/ProgressLogModal'
 import { Referencias } from '@/components/Referencias'
-import { TimeControl } from '@/components/TimeControlCompact'
 import { FioEmNotas, notasDoFio } from '@/components/FioEmNotas'
 import { Ficha, FichaNaoEncontrada } from '@/components/Ficha'
 import { Triade } from '@/components/Triade'
 import type { Degrau } from '@/components/Trilha'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTimer } from '@/contexts/TimeContext'
 import { useToast } from '@/hooks/use-toast'
 import { checkEligibility, isSelectableForFocus } from '@/lib/eligibility'
 import { fichaDaResponsabilidade, fichaDaVontade, fichaDoResultado } from '@/lib/pegada/enderecos'
 import { fioDoAvanco } from '@/lib/pegada/fio'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { actionService, notificarMudanca } from '@/services/actionService'
-import { timeService, type TimeEntry } from '@/services/timeService'
 import type { ActionItem, ActionStatus } from '@/types/execution'
 import { ComQuemEsta } from '@/components/juntos/ComQuemEsta'
 import { LinhaDeAvanco } from '@/components/LinhaDeAvanco'
@@ -32,14 +29,11 @@ export function FichaAvancoPage() {
   const { user } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
-  const { revision } = useTimer()
   const [avanco, setAvanco] = useState<ActionItem | null>(null)
   const [estado, setEstado] = useState<'carregando' | 'pronto' | 'nao-achou'>('carregando')
   const [gravando, setGravando] = useState(false)
   const [editando, setEditando] = useState(false)
   const [anotando, setAnotando] = useState(false)
-  const [tempos, setTempos] = useState<TimeEntry[]>([])
-  const [temposErro, setTemposErro] = useState<string | null>(null)
   // Em resultado compartilhado: com quem está, quem passou e o fio de quem vê.
   const [junto, setJunto] = useState<AvancoJunto | null>(null)
 
@@ -60,24 +54,11 @@ export function FichaAvancoPage() {
     }
   }, [id])
 
-  const carregarTempos = useCallback(async () => {
-    if (!id) return
-    try {
-      setTempos(await timeService.listByActions([id]))
-      setTemposErro(null)
-    } catch (e) {
-      setTemposErro(e instanceof Error ? e.message : 'Não foi possível carregar o tempo.')
-    }
-  }, [id])
-
   useEffect(() => {
     setAvanco(null)
     setEstado('carregando')
     void carregar()
   }, [carregar])
-  useEffect(() => {
-    void carregarTempos()
-  }, [carregarTempos, revision])
   usePegadaMudou(carregar)
 
   /** Toda escrita passa por aqui: grava, recarrega e avisa o Mapa ao lado. */
@@ -248,21 +229,6 @@ export function FichaAvancoPage() {
             }}
             onOpenLogModal={() => setAnotando(true)}
             onEdit={() => setEditando(true)}
-            timeControl={
-              <TimeControl
-                targetType="action"
-                targetId={avanco.id}
-                targetTitle={avanco.title}
-                contextLabel={resultado?.title ?? ''}
-                targetStatus={avanco.status}
-                projectStatus={resultado?.status ?? null}
-                actionHasProject={Boolean(avanco.project_id)}
-                entries={tempos}
-                entriesError={temposErro}
-                onRetryEntries={carregarTempos}
-                onChanged={carregarTempos}
-              />
-            }
           />
           <Triade
             className="mt-3"

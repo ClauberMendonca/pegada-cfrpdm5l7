@@ -12,11 +12,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { ChevronDown, Plus, FolderKanban, CheckSquare, Trash2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
-import { toast as aviso } from 'sonner'
-import { op } from '@/lib/pegada/api'
-import { notificarMudanca } from '@/services/actionService'
-import { ACTION_KIND_LABEL, type ActionKind } from '@/types/execution'
-import { AiSuggest } from '@/components/AiSuggest'
 import { useAuth } from '@/contexts/AuthContext'
 import { dayInZone, formatCalendarDay, ownerTimezone } from '@/lib/datetime'
 import { useCaptureDraft } from '@/hooks/use-capture-draft'
@@ -28,23 +23,6 @@ import { TriagemEmLote } from '@/components/caixa/TriagemEmLote'
 
 // A partir de quantas capturas pendentes a Caixa oferece a triagem em lote.
 const MINIMO_PARA_LOTE = 6
-
-const TIPOS_SUGERIVEIS: ActionKind[] = ['acao', 'compromisso', 'estudo', 'reflexao', 'ideia']
-const DESTINO_ROTULO: Record<string, string> = {
-  avanco: 'Avanço',
-  resultado: 'Resultado (rascunho)',
-  vontade: 'Vontade',
-  responsabilidade: 'Responsabilidade',
-  estrategia: 'Estratégia',
-}
-function descreverSugestaoCaptura(s: Record<string, string>): string {
-  const destino = DESTINO_ROTULO[s.destino] || s.destino
-  const tipo =
-    s.destino === 'avanco' && s.tipo in ACTION_KIND_LABEL
-      ? ` · ${ACTION_KIND_LABEL[s.tipo as ActionKind]}`
-      : ''
-  return `Virar ${destino}${tipo}${s.titulo ? `: ${s.titulo}` : ''}`
-}
 
 export const CapturesPage: React.FC = () => {
   const { toast } = useToast()
@@ -263,33 +241,6 @@ export const CapturesPage: React.FC = () => {
     )
   }
 
-  // PEGADA — Nível 1: aplica a sugestão da IA pela mesma operação do método,
-  // marcada como sugestão da IA no histórico, e com Desfazer.
-  const aplicarSugestaoCaptura = async (capturaId: string, s: Record<string, string>) => {
-    const tipo = (TIPOS_SUGERIVEIS as string[]).includes(s.tipo) ? s.tipo : 'acao'
-    const dados: Record<string, unknown> =
-      s.destino === 'resultado' ? { situacao: 'rascunho' } : { tipo }
-    if (s.titulo) dados.titulo = s.titulo
-    try {
-      await op(
-        'processar_captura',
-        { captura_id: capturaId, destino: s.destino, dados },
-        {
-          origem: 'sugestao_ia',
-          desfazer: true,
-          onDesfeito: () => {
-            void loadCaptures()
-            notificarMudanca()
-          },
-        },
-      )
-      void loadCaptures()
-      notificarMudanca()
-    } catch (e) {
-      aviso.error(e instanceof Error ? e.message : 'Não foi possível aplicar a sugestão.')
-    }
-  }
-
   const getStatusBadge = (st: CaptureStatus) => {
     switch (st) {
       case 'pendente':
@@ -388,18 +339,6 @@ export const CapturesPage: React.FC = () => {
                 {atual.raw_text}
               </p>
             </div>
-            <AiSuggest
-              key={atual.id}
-              tipo="captura"
-              texto={atual.raw_text}
-              descrever={descreverSugestaoCaptura}
-              impedimento={(s) =>
-                s.destino === 'avanco' || s.destino === 'resultado'
-                  ? null
-                  : 'Para este destino, escolha no botão Decidir.'
-              }
-              onUsar={(s) => aplicarSugestaoCaptura(atual.id, s)}
-            />
             <div className="flex flex-wrap items-center gap-2">
               <ProcessCaptureMenu key={atual.id} capture={atual} onDone={loadCaptures} rotulo="Decidir" />
               <Button

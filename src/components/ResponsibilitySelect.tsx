@@ -203,11 +203,11 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
 }) => {
   const comVontades = Boolean(wishes && onWishChange)
   const wishOptions = comVontades
-    ? (wishes ?? []).filter((w) => w.status === 'ativa' && w.context === context)
+    ? (wishes ?? []).filter((w) => w.status === 'ativa' && (anyContext || w.context === context))
     : []
   const knownWish = wishValue ? ((wishes ?? []).find((w) => w.id === wishValue) ?? null) : null
   const wishAmongOptions = wishOptions.some((w) => w.id === wishValue)
-  const wishContextMismatch = Boolean(knownWish && knownWish.context !== context)
+  const wishContextMismatch = !anyContext && Boolean(knownWish && knownWish.context !== context)
   const escolher = (v: string) => {
     if (v.startsWith(WISH)) {
       onWishChange?.(v.slice(WISH.length))
@@ -232,7 +232,7 @@ export const ResponsibilitySelect: React.FC<ResponsibilitySelectProps> = ({
   const unavailable = Boolean(value) && !known && !pending
   const valueAmongActive = activeOptions.some((r) => r.id === value)
   const archivedCurrent = known?.status === 'arquivada'
-  const contextMismatch = Boolean(known && known.context !== context)
+  const contextMismatch = !anyContext && Boolean(known && known.context !== context)
   const contextLabel = (ctx: EntityContext) => (ctx === 'trabalho' ? 'Trabalho' : 'Vida')
 
   return (

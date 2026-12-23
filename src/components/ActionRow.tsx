@@ -49,7 +49,6 @@ interface ActionRowProps {
   onOpenLogModal?: (action: ActionItem) => void
   onEdit?: (action: ActionItem) => void
   /** REGISTRO DE TEMPO V1: controles de tempo embutidos (iniciar/histórico/manual). */
-  timeControl?: React.ReactNode
 }
 
 /** Botão de toque com área mínima de 44×44 px. */
@@ -66,7 +65,6 @@ export const ActionRow: React.FC<ActionRowProps> = ({
   onStatusChange,
   onOpenLogModal,
   onEdit,
-  timeControl,
 }) => {
   const [waitingReason, setWaitingReason] = useState('')
   const [showReasonInput, setShowReasonInput] = useState(false)
@@ -252,13 +250,6 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             <span className="rounded-md border border-border px-2 py-0.5 text-sm text-muted-foreground">
               {ACTION_KIND_LABEL[(action.kind || 'acao') as ActionKind]}
             </span>
-            <span className="rounded-md bg-muted px-2 py-0.5 text-sm text-muted-foreground">
-              {action.context === 'trabalho'
-                ? 'Trabalho'
-                : action.context === 'vida'
-                  ? 'Vida'
-                  : action.context}
-            </span>
 
             {action.expand?.project_id && (
               <span
@@ -304,11 +295,6 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             description={action.description}
             idPrefix={`action-${action.id}`}
           />
-
-          {/* REGISTRO DE TEMPO V1: controle de tempo discreto (não substitui progresso/status) */}
-          {timeControl && (
-            <div className="mt-3">{timeControl}</div>
-          )}
 
           {/* Segunda linha de controles: registrar progresso com texto visível, estrela e menu */}
           <div className="mt-2 flex items-center gap-1 sm:hidden">

@@ -11,8 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { captureService } from '@/services/captureService'
 import { notificarMudanca } from '@/services/actionService'
-import { op, sugerir } from '@/lib/pegada/api'
-import { ACTION_KIND_LABEL, type ActionKind } from '@/types/execution'
+import { op } from '@/lib/pegada/api'
 import { Check, Mic } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -34,7 +33,6 @@ function digitandoEmCampo(alvo: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
 }
 
-type Sugestao = Record<string, string>
 
 // Onde o avanço direto pode morar: resultados ativos e suas estratégias.
 interface Lugar {
@@ -50,13 +48,6 @@ interface Destino {
 interface MapaCurto {
   resultados: { id: string; titulo: string; status: string; contexto: string; estrategias: { id: string; titulo: string }[] }[]
 }
-const DESTINOS: Record<string, string> = {
-  resultado: 'um Resultado',
-  vontade: 'uma Vontade',
-  responsabilidade: 'uma Responsabilidade',
-  estrategia: 'uma Estratégia',
-}
-const ARTIGO: Partial<Record<ActionKind, string>> = { acao: 'uma', reflexao: 'uma', ideia: 'uma', espera: 'uma' }
 
 // Reconhecimento de voz do navegador (quando existe): dita direto no campo.
 type Reconhecedor = {
@@ -78,8 +69,6 @@ export function GlobalCaptureHost() {
   const [aberto, setAberto] = useState(false)
   const [texto, setTexto] = useState('')
   const [salvando, setSalvando] = useState(false)
-  const [sugestao, setSugestao] = useState<Sugestao | null>(null)
-  const [dispensada, setDispensada] = useState('')
   const [ouvindo, setOuvindo] = useState(false)
   const [modo, setModo] = useState<'captura' | 'avanco'>('captura')
   const [lugares, setLugares] = useState<Lugar[] | null>(null)
@@ -109,31 +98,10 @@ export function GlobalCaptureHost() {
     }
   }, [])
 
-  // Sugestão do Pegada: depois de uma pausa na escrita, a IA embutida diz o
-  // que a captura parece ser. Sem IA no servidor, nada aparece.
-  useEffect(() => {
-    const valor = texto.trim()
-    setSugestao(null)
-    if (!aberto || modo === 'avanco' || valor.length < 12 || valor === dispensada) return
-    let vivo = true
-    const t = setTimeout(() => {
-      sugerir('captura', valor, true)
-        .then((r) => {
-          if (vivo && ['avanco', 'resultado', 'vontade', 'responsabilidade', 'estrategia'].includes(r.sugestao?.destino))
-            setSugestao(r.sugestao)
-        })
-        .catch(() => {})
-    }, 1500)
-    return () => {
-      vivo = false
-      clearTimeout(t)
-    }
-  }, [texto, aberto, dispensada, modo])
 
   useEffect(() => {
     if (!aberto) {
       voz.current?.stop()
-      setDispensada('')
       setModo('captura')
       setDestino(null)
       setHoje(false)
@@ -185,29 +153,16 @@ export function GlobalCaptureHost() {
   }, [texto, destino, hoje])
 
   const salvar = useCallback(
-    async (aceita?: Sugestao | null) => {
+    async () => {
       const valor = texto.trim()
       if (!valor || travado.current) return
       travado.current = true
       setSalvando(true)
       try {
-        const captura = await captureService.create(valor)
+        await captureService.create(valor)
         setTexto('')
         setAberto(false)
-        if (aceita && (aceita.destino === 'avanco' || aceita.destino === 'resultado')) {
-          const tipo = aceita.tipo in ACTION_KIND_LABEL && aceita.tipo !== 'espera' ? aceita.tipo : 'acao'
-          await op(
-            'processar_captura',
-            {
-              captura_id: captura.id,
-              destino: aceita.destino,
-              dados: aceita.destino === 'resultado' ? { situacao: 'rascunho' } : { tipo },
-            },
-            { origem: 'sugestao_ia', desfazer: true, onDesfeito: notificarMudanca },
-          )
-        } else {
-          toast.success('Capturado')
-        }
+        toast.success('Capturado')
         notificarMudanca()
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Não foi possível capturar.')
@@ -244,9 +199,6 @@ export function GlobalCaptureHost() {
     setOuvindo(true)
     r.start()
   }
-
-  const aplicavel = sugestao && (sugestao.destino === 'avanco' || sugestao.destino === 'resultado')
-  const tipoSugerido = (sugestao?.tipo in ACTION_KIND_LABEL ? sugestao?.tipo : 'acao') as ActionKind
 
   return (
     <Sheet open={aberto} onOpenChange={setAberto}>
@@ -350,48 +302,6 @@ export function GlobalCaptureHost() {
               <span aria-hidden="true" className={cn('h-2.5 w-2.5 rounded-full', hoje ? 'bg-primary' : 'border-2 border-input')} />
               Fazer hoje
             </button>
-          </div>
-        )}
-
-        {sugestao && modo === 'captura' && (
-          <div className="flex flex-col gap-2" data-sugestao>
-            <p className="text-[13px] uppercase tracking-[0.06em] text-muted-foreground">Sugestão do Pegada</p>
-            <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-3">
-              <p className="text-[15px] leading-snug text-foreground">
-                Parece{' '}
-                {sugestao.destino === 'avanco' ? (
-                  <>
-                    {ARTIGO[tipoSugerido] ?? 'um'}{' '}
-                    <span className="font-semibold">{ACTION_KIND_LABEL[tipoSugerido]}</span>
-                  </>
-                ) : (
-                  <span className="font-semibold">{DESTINOS[sugestao.destino]}</span>
-                )}
-                .{!aplicavel && ' Guarde agora e escolha o destino em Capturas.'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {aplicavel && (
-                  <button
-                    type="button"
-                    disabled={salvando}
-                    onClick={() => void salvar(sugestao)}
-                    className="h-11 rounded-md bg-foreground px-4 text-[15px] font-medium text-background disabled:opacity-60"
-                  >
-                    Aceitar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDispensada(texto.trim())
-                    setSugestao(null)
-                  }}
-                  className="h-11 rounded-md border border-muted-foreground px-4 text-[15px] font-medium text-foreground"
-                >
-                  Decidir depois
-                </button>
-              </div>
-            </div>
           </div>
         )}
 

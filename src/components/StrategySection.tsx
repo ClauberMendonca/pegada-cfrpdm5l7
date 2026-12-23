@@ -9,8 +9,6 @@
  * Nenhuma ação de grupo seleciona/conclui/cria Avanço ou muda o Resultado.
  */
 import { Referencias } from '@/components/Referencias'
-import { Desdobrar } from '@/components/Desdobrar'
-import { op as pegadaOp } from '@/lib/pegada/api'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -267,28 +265,6 @@ export const StrategySection: React.FC<StrategySectionProps> = ({
                     }}
                   />
                 </div>
-                {!isArchived && podeAdicionar && (
-                  <Desdobrar
-                    nivel="estrategia"
-                    texto={`Estratégia: ${strategy.title}. Resultado: ${projectLabel}`}
-                    rotulo="Desdobrar em avanços"
-                    onCriar={async (s) => {
-                      const tipo = ['acao', 'compromisso', 'estudo', 'reflexao', 'ideia', 'espera'].includes(
-                        s.tipo || '',
-                      )
-                        ? s.tipo
-                        : 'acao'
-                      await pegadaOp('criar_avanco', {
-                        titulo: s.titulo,
-                        tipo,
-                        resultado_id: projectId,
-                        estrategia_id: strategy.id,
-                        ...(tipo === 'espera' ? { aguardando: 'A definir' } : {}),
-                      })
-                    }}
-                    onCriados={() => onAvancosCriados?.()}
-                  />
-                )}
                 {comMaterial[strategy.id] ? (
                   <Referencias elemento="estrategia" id={strategy.id} />
                 ) : (
@@ -312,17 +288,6 @@ export const StrategySection: React.FC<StrategySectionProps> = ({
 
       {rodape}
 
-      {podeAdicionar && (
-        <Desdobrar
-          nivel="resultado"
-          texto={projectLabel}
-          rotulo="Desdobrar em estratégias"
-          onCriar={async (s) => {
-            await pegadaOp('criar_estrategia', { resultado_id: projectId, titulo: s.titulo })
-          }}
-          onCriados={() => strategies.reload()}
-        />
-      )}
 
       <StrategyModal
         open={isModalOpen}

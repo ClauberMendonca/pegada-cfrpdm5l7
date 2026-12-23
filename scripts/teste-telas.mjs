@@ -493,17 +493,6 @@ await passo('material de referência e escada', async () => {
   confere('o "para quê" sobe do resultado para a responsabilidade', (await ficha().locator('[data-zona="item"]').innerText()).includes(nomes.resp))
 })
 
-// 10c. Método: guia do propósito
-await passo('guia do propósito', async () => {
-  await ir('/mapa/proposito')
-  const guia = page.locator('[data-guia-proposito]')
-  await guia.getByRole('button', { name: /Guia do propósito/ }).click()
-  confere('guia do propósito traz as quatro perguntas', (await guia.locator('textarea').count()) === 5)
-  await guia.locator('#guia-frase').fill(nomes.proposito)
-  await botao('Usar esta frase', guia).click()
-  confere('a frase do guia vai para o campo do propósito', (await page.locator('#proposito').inputValue()) === nomes.proposito)
-})
-
 // 10d. Navegação: toda tela acende um destino do menu, a aba diz onde se está,
 // os endereços antigos levam ao lugar novo e a busca acha itens de qualquer tela.
 await passo('navegação: onde estou', async () => {
@@ -686,116 +675,6 @@ await passo('revisões trimestral e anual', async () => {
   confere('Revisão anual revisa as responsabilidades', (await guia.innerText()).includes(nomes.resp))
   await guia.getByRole('button', { name: 'Sair da revisão e continuar depois' }).click()
 })
-
-// 14c. IA embutida nas telas (só quando o servidor tem a chave): sugere, a pessoa decide
-if (process.env.PEGADA_TESTE_IA) {
-  // Privacidade: desligada, a IA não responde; ligada, pede o aviso na primeira vez.
-  const aceitarAviso = async () => {
-    const aviso = page.locator('[data-aviso-ia]')
-    await aviso.waitFor({ timeout: 4000 }).catch(() => {})
-    if (await aviso.count()) {
-      await botao('Entendi, usar a IA', aviso).click()
-      await page.waitForTimeout(500)
-      return true
-    }
-    return false
-  }
-  // O formulário completo do avanço abre pela ficha dele.
-  const avancoDaIA = T('Avanço para a IA reescrever')
-  const abrirEdicaoDeUmAvanco = async () => {
-    await ir('/mapa')
-    const livres = arvore().locator('[data-ramo="livres"]')
-    if (!(await livres.getByText(avancoDaIA).count())) await adicionarEm(livres, 'Livres', { texto: avancoDaIA, contexto: 'vida' })
-    await livres.getByRole('link', { name: new RegExp(avancoDaIA) }).first().click()
-    await page.waitForURL(/\/mapa\/avanco\//)
-    await ficha().getByRole('button', { name: 'Mais comandos do avanço' }).click()
-    await item(/Editar/).click()
-    await dialogo().locator('input[id$=action-title]').waitFor()
-  }
-  await passo('privacidade da IA', async () => {
-    await ir('/configuracoes')
-    const chave = page.locator('#ia-ligada')
-    await chave.waitFor()
-    if ((await chave.getAttribute('aria-checked')) === 'true') await chave.click()
-    await page.waitForTimeout(800)
-    await abrirEdicaoDeUmAvanco()
-    await dialogo().locator('input[id$=action-title]').fill('texto qualquer para a IA')
-    await botao('Sugerir com IA', dialogo()).click()
-    await dialogo().getByText('A IA está desligada em Configurações.').waitFor()
-    confere('IA desligada em Configurações não envia nada', true)
-    await page.keyboard.press('Escape')
-    await esperaSumir()
-    await ir('/configuracoes')
-    await chave.click()
-    await page.waitForTimeout(800)
-    confere('a chave liga a IA de novo', (await chave.getAttribute('aria-checked')) === 'true')
-  })
-  await passo('IA em Capturas', async () => {
-    const ideia = T('ver uns tênis de corrida qualquer dia')
-    await ir('/caixa')
-    await capturarNaCaixa(ideia)
-    const linha = await trazerParaAVez(ideia)
-    await botao('Sugerir com IA', linha).click()
-    await aceitarAviso()
-    await botao('Dispensar', linha).waitFor({ timeout: 45000 })
-    confere('IA sugere o destino de uma captura', true)
-    if (await botao('Usar sugestão', linha).count()) {
-      await botao('Usar sugestão', linha).click()
-      await page.waitForTimeout(2000)
-      confere('usar a sugestão processa a captura', !(await pendenteNaCaixa(ideia)))
-    }
-  })
-  await passo('IA na captura rápida', async () => {
-    await ir('/')
-    await botao(/^Capturar/).click()
-    const d = dialogo()
-    await d.locator('textarea').fill(T('ligar para a academia e perguntar o horário'))
-    await d.locator('[data-sugestao]').waitFor({ timeout: 45000 })
-    confere('captura rápida: o Pegada sugere o destino', /Sugestão do Pegada/i.test(await d.innerText()))
-    await botao('Decidir depois', d).click()
-    await page.waitForTimeout(400)
-    confere('captura rápida: "Decidir depois" dispensa a sugestão', (await d.locator('[data-sugestao]').count()) === 0)
-    await page.keyboard.press('Escape')
-    await esperaSumir()
-  })
-  await passo('desdobrar com IA', async () => {
-    await abrirResultado()
-    await botao('Desdobrar em estratégias').click()
-    const caixa = page.locator('div[data-desdobrar="resultado"]')
-    await caixa.locator('li button').first().waitFor({ timeout: 45000 })
-    const sugestao = (await caixa.locator('li button').first().innerText()).split('\n')[0].trim()
-    confere('desdobrar: a IA sugere estratégias com o motivo', (await caixa.locator('li button').count()) >= 2, sugestao)
-    await caixa.locator('li button').first().click()
-    await botao('Criar a escolhida', caixa).click()
-    await page.waitForTimeout(2000)
-    confere('desdobrar: a sugestão escolhida vira estratégia', (await texto('main')).includes(sugestao), sugestao)
-  })
-  await passo('correção gentil', async () => {
-    await ir('/mapa')
-    const ramo = arvore().locator('[data-ramo="livres"]')
-    if (!(await ramo.locator('form[data-adicionar-aberto]').count()))
-      await ramo.getByRole('button', { name: 'Adicionar em Livres', exact: true }).click()
-    const form = ramo.locator('form[data-adicionar-aberto]')
-    await form.getByRole('group', { name: 'O que adicionar' }).getByRole('button', { name: 'Resultado', exact: true }).click()
-    await form.locator('input[type=text]').fill('Ser um bom pai para as minhas filhas')
-    await form.locator('[data-correcao]').waitFor({ timeout: 45000 }).catch(() => {})
-    const n = await form.locator('[data-correcao]').count()
-    confere('correção gentil: o Pegada avisa quando o resultado não tem linha de chegada', n === 1)
-    if (n) await botao('Dispensar', form).click()
-    await botao('Fechar', form).click()
-  })
-  await passo('IA no Novo Avanço', async () => {
-    await abrirEdicaoDeUmAvanco()
-    const d = dialogo()
-    await d.locator('input[id$=action-title]').fill('planilha de treino, olhar')
-    await botao('Sugerir com IA', d).click()
-    await botao('Usar sugestão', d).click({ timeout: 45000 })
-    const titulo = await d.locator('input[id$=action-title]').inputValue()
-    confere('IA reescreve o título do avanço e a pessoa decide', titulo.length > 3 && titulo !== 'planilha de treino, olhar', titulo)
-    await page.keyboard.press('Escape')
-    await esperaSumir()
-  })
-}
 
 // 14b. Excluir manda para a Lixeira; de lá, restaura ou apaga de vez
 await passo('excluir e Lixeira', async () => {

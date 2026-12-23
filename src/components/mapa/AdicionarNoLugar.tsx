@@ -4,7 +4,7 @@
 // na estratégia. Enter cria e deixa o campo pronto para o próximo; Esc fecha.
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
-import { conferirResultado, op } from '@/lib/pegada/api'
+import { op } from '@/lib/pegada/api'
 import { notificarMudanca } from '@/services/actionService'
 import { ACTION_KIND_LABEL, type ActionKind } from '@/types/execution'
 import { cn } from '@/lib/utils'
@@ -61,50 +61,6 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
   useEffect(() => {
     if (aberto) campo.current?.focus()
   }, [aberto, tipo])
-
-  // Correção gentil: quando a pessoa para de escrever um resultado, a IA confere
-  // se ele tem linha de chegada. Se parecer outra coisa, diz em uma linha o lugar
-  // certo. Não trava nada: sem IA, ou com falha, o campo segue como sempre.
-  const [correcao, setCorrecao] = useState<{ e: string; por_que: string; de: string } | null>(null)
-  useEffect(() => {
-    const t = texto.trim()
-    if (!aberto || tipo !== 'resultado' || t.length < 12) return
-    let vivo = true
-    const espera = window.setTimeout(() => {
-      conferirResultado(t)
-        .then((r) => {
-          if (vivo && ['vontade', 'responsabilidade', 'estrategia', 'proposito'].includes(r.e)) setCorrecao({ ...r, de: t })
-        })
-        .catch(() => {})
-    }, 900)
-    return () => {
-      vivo = false
-      window.clearTimeout(espera)
-    }
-  }, [aberto, tipo, texto])
-  const correcaoVale = correcao && tipo === 'resultado' && correcao.de === texto.trim() ? correcao : null
-
-  const guardarComo = async (operacao: 'criar_vontade' | 'criar_responsabilidade') => {
-    const titulo = texto.trim()
-    if (!titulo || ocupado) return
-    setOcupado(true)
-    setErro(null)
-    try {
-      await op(
-        operacao,
-        { titulo, contexto: contexto ?? ctx },
-        { desfazer: true, onDesfeito: notificarMudanca },
-      )
-      setTexto('')
-      setCorrecao(null)
-      notificarMudanca()
-      onCriado?.()
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível criar. Tente de novo.')
-    } finally {
-      setOcupado(false)
-    }
-  }
 
   // Só os itens que nascem sem pai precisam dizer se são de Vida ou de Trabalho.
   const escolheContexto =
@@ -282,41 +238,6 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
         <p className="px-1 text-[13px] text-muted-foreground">
           Sem prazo, ele fica guardado em “Depois” até você marcar a data.
         </p>
-      )}
-      {correcaoVale && (
-        <div className="space-y-2 rounded-2xl bg-secondary p-3" role="status" data-correcao={correcaoVale.e}>
-          <p className="break-words text-sm text-foreground">
-            {correcaoVale.por_que}{' '}
-            {correcaoVale.e === 'responsabilidade'
-              ? 'Quer guardar como responsabilidade e criar um resultado dentro dela?'
-              : correcaoVale.e === 'vontade'
-                ? 'Quer guardar como vontade e criar um resultado dentro dela?'
-                : correcaoVale.e === 'estrategia'
-                ? 'Parece um caminho, não o destino. Para quê você faria isso? A resposta é o resultado.'
-                : 'Parece o seu propósito, que nunca se conclui. Que estado você quer alcançar por causa dele?'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {(correcaoVale.e === 'responsabilidade' || correcaoVale.e === 'vontade') && (
-              <button
-                type="button"
-                disabled={ocupado}
-                onClick={() =>
-                  void guardarComo(correcaoVale.e === 'vontade' ? 'criar_vontade' : 'criar_responsabilidade')
-                }
-                className="h-9 rounded-md bg-foreground px-3 text-sm font-medium text-background"
-              >
-                Guardar como {correcaoVale.e}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCorrecao(null)}
-              className="h-9 rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              Dispensar
-            </button>
-          </div>
-        </div>
       )}
       {erro && (
         <p role="alert" className="px-1 text-sm text-destructive">

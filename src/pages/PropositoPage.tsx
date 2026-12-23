@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, Check, Loader2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { GuiaDoProposito } from '@/components/GuiaDoProposito'
 import { Trilha } from '@/components/Trilha'
 import { cn } from '@/lib/utils'
 
@@ -111,12 +110,6 @@ export function PropositoPage() {
           )}
         </div>
 
-        <GuiaDoProposito
-          onUsar={(frase) => {
-            setTexto(frase.slice(0, MAX))
-            setAcabouDeSalvar(false)
-          }}
-        />
       </form>
 
       <Link

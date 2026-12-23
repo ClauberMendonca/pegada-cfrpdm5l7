@@ -27,12 +27,7 @@ import {
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { formatCalendarDay } from '@/lib/datetime'
-import { ProjectTimeHistory } from '@/components/TimeControl'
-import { TimeControl } from '@/components/TimeControlCompact'
-import { useProjectTimeTotals } from '@/components/TimeControlCompact'
-import { useTimer } from '@/contexts/TimeContext'
-import { formatDuration } from '@/lib/timeHelpers'
-import { entityNumberCode, formatEntityTitle } from '@/lib/entityNumber'
+import { formatEntityTitle } from '@/lib/entityNumber'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { useAuth } from '@/contexts/AuthContext'
 import { PessoasDoResultado } from '@/components/juntos/PessoasDoResultado'
@@ -52,8 +47,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
   const { toast } = useToast()
   const navigate = useNavigate()
   // FATIA P1C — fuso de referência para instantes (created/updated) e rótulo "hoje".
-  const timeTotals = useProjectTimeTotals(projectId)
-  const { running } = useTimer()
   const [project, setProject] = useState<Project | null>(null)
   const { user } = useAuth()
   // Resultado compartilhado: quem participa e, para quem não criou, o SEU porquê.
@@ -165,11 +158,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
     }
   }
 
-  const projectTimeEntries = useMemo(() => timeTotals.entries ?? [], [timeTotals.entries])
-  const directTimeEntries = useMemo(
-    () => projectTimeEntries.filter((entry) => entry.target_type === 'project'),
-    [projectTimeEntries],
-  )
 
   if (naoAchou && !project) return <FichaNaoEncontrada oQue="este resultado" />
   if (isLoading || !project) {
@@ -178,13 +166,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
     )
   }
 
-  const timeTotalLabel = (seconds: number) =>
-    timeTotals.loading || timeTotals.error
-      ? '—'
-      : projectTimeEntries.some((e) => !e.is_deleted && e.status !== 'running')
-        ? formatDuration(seconds)
-        : 'Não registrado'
-  const runningInProject = running?.project_id === project.id ? running : null
   // BLOCO 5.1/5.2 — estado REAL do projeto (valores do enum, não inventados).
   // Encerrado = concluido | arquivado: bloqueia NOVAS ações; pausado permite
   // planejar pelo próprio detalhe, com aviso (foco/execução seguem regras v0.0.44).
@@ -373,42 +354,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
           </div>
         )}
             </Recolhido>
-            <Recolhido titulo="Tempo">
-        {timeTotals.error && (
-          <p role="alert" className="text-sm text-destructive">
-            Não foi possível carregar os registros de tempo: {timeTotals.error}
-          </p>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-muted/40 p-3">
-            <span className="text-xs text-muted-foreground">Total encerrado</span>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              {timeTotalLabel(timeTotals.totalSeconds)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border bg-muted/40 p-3">
-            <span className="text-xs text-muted-foreground">Das ações</span>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              {timeTotalLabel(timeTotals.fromActionsSeconds)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border bg-muted/40 p-3">
-            <span className="text-xs text-muted-foreground">Direto no resultado</span>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              {timeTotalLabel(timeTotals.directSeconds)}
-            </p>
-          </div>
-        </div>
-
-        <ProjectTimeHistory
-          entries={projectTimeEntries}
-          runningEntry={runningInProject}
-          loading={timeTotals.loading}
-          error={timeTotals.error}
-          onRetry={timeTotals.reload}
-        />
-            </Recolhido>
           </>
         }
       >
@@ -470,23 +415,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
           )}
           </>
           )}
-        </div>
-        {/* O relógio do resultado, à vista: o tempo corre aqui, na própria ficha. */}
-        <div className="mt-3">
-          <TimeControl
-            targetType="project"
-            targetId={project.id}
-            targetTitle={project.title}
-            contextLabel="Direto no resultado"
-            targetStatus={project.status}
-            projectStatus={project.status}
-            targetNumberCode={entityNumberCode('project', project.sequence_number)}
-            entries={directTimeEntries}
-            entriesLoading={timeTotals.loading}
-            entriesError={timeTotals.error}
-            onRetryEntries={timeTotals.reload}
-            onChanged={timeTotals.reload}
-          />
         </div>
       </Ficha>
 

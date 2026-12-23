@@ -1,4 +1,3 @@
-import { AiSuggest } from '@/components/AiSuggest'
 import { fioCurto } from '@/lib/pegada/fioCurto'
 import { formatCalendarDay, ownerTimezone, todayInZone } from '@/lib/datetime'
 import { cn } from '@/lib/utils'
@@ -36,9 +35,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { calendarDayOrNull } from '@/lib/datetime'
-import { StrategySelect } from '@/components/StrategySelect'
-import { StrategyModal } from '@/components/StrategyModal'
-import { Strategy, Wish } from '@/types/execution'
+import { Wish } from '@/types/execution'
 import { wishService } from '@/services/wishService'
 import {
   RITMOS,
@@ -48,7 +45,6 @@ import {
   ritmoEmPalavras,
   useRepeticao,
 } from '@/lib/pegada/repeticao'
-import { useProjectStrategies } from '@/hooks/use-project-strategies'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import {
   ResponsibilitySelect,
@@ -82,8 +78,6 @@ interface ActionModalProps {
   defaultContext?: EntityContext
   defaultProjectId?: string
   onSaved?: () => void
-  /** 4B2 — FICHA: recarrega os grupos do Resultado após criação inline confirmada. */
-  onStrategyCreated?: (saved: Strategy) => void
 }
 
 const CHIP = 'h-11 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-70'
@@ -97,7 +91,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   defaultContext = 'trabalho',
   defaultProjectId,
   onSaved,
-  onStrategyCreated,
 }) => {
   const { toast } = useToast()
   // FATIA 5B1 — fonte ÚNICA do fuso de um plano NOVO: user.timezone do useAuth
@@ -184,11 +177,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   // (comparação/avisos nunca usam escolha provisória). '' = Nenhuma.
   const [strategyId, setStrategyId] = useState('')
   const [persistedStrategyId, setPersistedStrategyId] = useState('')
-  // Criação inline: reusa o StrategyModal REAL 4B1 (Dialog padrão) sobre este
-  // modal, SEM outro editor; abrir/fechar não altera o rascunho do Avanço.
-  const [strategyModalOpen, setStrategyModalOpen] = useState(false)
-  // Aviso da ESTRATÉGIA por transição de pai (distinto do foco/3C1).
-  const [strategyNotice, setStrategyNotice] = useState<string | null>(null)
   // FATIA 5B1 — planejamento (intenção LOCAL: dia/hora literais + fuso salvo,
   // nunca instante). Tupla válida separada de entrada pendente/inválida; erro
   // ligado ao campo. Recolher/trocar pai/Estratégia não mexe aqui.
@@ -197,13 +185,10 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   const [plannedUtcFallback, setPlannedUtcFallback] = useState(false)
   const [plannedPendingInvalid, setPlannedPendingInvalid] = useState(false)
   const [plannedError, setPlannedError] = useState<string | null>(null)
-  const projectStrategies = useProjectStrategies(isOpen ? projectId : '')
 
   useEffect(() => {
     if (isOpen) {
       setFocusNotice(null)
-      setStrategyNotice(null)
-      setStrategyModalOpen(false)
       projectService
         .list()
         .then((list) => {
@@ -576,21 +561,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         }
       }
 
-      // FATIA 4B2 — ESTRATÉGIA antes de persistir: escolha incompatível com o
-      // pai (grupo de outro Resultado ou vínculo pendente de decisão ao sair
-      // do pai) NÃO envia — exige Nenhuma ou ativa do Resultado do formulário
-      // (ou confirmação de remoção ao ficar solto). Falha mantém o rascunho.
-      if (strategyIncompatibleWithDraft) {
-        toast({
-          variant: 'destructive',
-          title: 'Avanço não salvo',
-          description:
-            strategyNotice ??
-            'A estratégia selecionada pertence a outro resultado. Escolha “Nenhuma” ou uma estratégia ativa do resultado atual antes de salvar.',
-        })
-        return
-      }
-
       const payload: CreateActionInput = {
         title: title.trim(),
         kind,
@@ -696,23 +666,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
     }
   }
 
-  // FATIA 4B2 — criação INLINE de Estratégia: o StrategyModal REAL 4B1 é
-  // renderizado sobre este modal com o Resultado confirmado. Salvar chama
-  // strategyService.create UMA vez (dentro do StrategyModal); incluir o grupo
-  // confirmado nas opções é local ao hook82 (upsert); callback da FICHA
-  // recarrega os grupos do Resultado mesmo se o Avanço for cancelado depois.
-  // Cancelar/Escape do editor não gravam nada e voltam ao rascunho atual.
-  const handleInlineStrategySaved = (saved: Strategy, created: boolean) => {
-    if (!created) return
-    // Dono/Resultado/sessão/abertura do Avanço devem corresponder ao snapshot
-    // que iniciou a criação — retorno tardio não seleciona nem feedback alheio.
-    if (!isOpen || !projectId || saved.project_id !== projectId) return
-    projectStrategies.upsert(saved)
-    setStrategyId(saved.id)
-    setStrategyNotice(null)
-    onStrategyCreated?.(saved)
-  }
-
   // B5 — projetos permitidos para novos vínculos; vínculo atual sempre legível.
   const selectableProjects = projects.filter((p) => p.status === 'ativo' || p.status === 'rascunho')
   const linkedOutsideSelectable =
@@ -736,6 +689,16 @@ export const ActionModal: React.FC<ActionModalProps> = ({
     : null
 
   const knownWish = directWishId ? (wishes.find((w) => w.id === directWishId) ?? null) : null
+
+  // Vida ou Trabalho vem de cima: o avanço acompanha o Resultado, a
+  // Responsabilidade ou a Vontade a que está ligado. Só o avanço livre escolhe.
+  const contextoHerdado: EntityContext | null = projectId
+    ? ((selectedProject?.context as EntityContext | undefined) ?? null)
+    : ((knownDirect?.context as EntityContext | undefined) ?? knownWish?.context ?? null)
+  useEffect(() => {
+    if (contextoHerdado && contextoHerdado !== context) setContext(contextoHerdado)
+  }, [contextoHerdado, context])
+  const avancoLivre = !projectId && !directResponsibilityId && !directWishId
 
   // FATIA 3C1 — transição solto -> Resultado: aviso só quando o avanço era
   // ORIGINALMENTE solto com vínculo direto PERSISTIDO na abertura (não escolha
@@ -767,43 +730,10 @@ export const ActionModal: React.FC<ActionModalProps> = ({
     // acompanha o contexto dele, sem pedir um ajuste escondido.
     const escolhido = nextProjectId ? projects.find((p) => p.id === nextProjectId) : null
     if (escolhido && escolhido.context !== context) setContext(escolhido.context)
-    if (!nextProjectId) {
-      if (strategyId) {
-        setStrategyNotice(
-          'Remover vínculo de Estratégia: ao salvar, o vínculo com a estratégia será removido. Escolha “Nenhuma” para confirmar a remoção, ou volte ao Resultado para mantê-la.',
-        )
-      }
-      return
-    }
-    if (!strategyId) return
-    const chosen = projectStrategies.items.find((s) => s.id === strategyId)
-    if (chosen && chosen.project_id === nextProjectId) {
-      setStrategyNotice(null)
-      return
-    }
-    setStrategyNotice(
-      'A estratégia selecionada pertence a outro resultado. Escolha “Nenhuma” ou uma estratégia ativa do novo resultado antes de salvar.',
-    )
+    // A estratégia pertence ao resultado: trocar de resultado solta o vínculo,
+    // e voltar ao resultado original devolve a estratégia que o avanço já tinha.
+    setStrategyId(nextProjectId && nextProjectId === (actionToEdit?.project_id || '') ? persistedStrategyId : '')
   }
-
-  // FATIA 4B2 — coerência da ESTRATÉGIA com o pai do formulário (rascunho):
-  // escolha incompatível em memória é identificada, nunca tratada como opção
-  // válida nem persistida. Comparação usa o modo PERSISTIDO da abertura.
-  const selectedStrategy = strategyId
-    ? (projectStrategies.items.find((s) => s.id === strategyId) ?? null)
-    : null
-  const strategyIncompatibleWithDraft =
-    Boolean(strategyId) &&
-    Boolean(projectId) &&
-    selectedStrategy !== null &&
-    selectedStrategy.project_id !== projectId
-  // FATIA 4B2 — vínculo ORIGINAL (persistido na abertura) ARQUIVADO: legível,
-  // mantível/removível, sem bloquear outras edições e sem virar opção nova.
-  const originalStrategyArchived = (() => {
-    if (!persistedStrategyId) return false
-    const original = projectStrategies.items.find((s) => s.id === persistedStrategyId)
-    return original?.status === 'arquivada'
-  })()
 
   // FATIA 5B1 — derivados do planejamento (rascunho vs original da abertura).
   const hasPlannedDraft = planned.date !== ''
@@ -913,17 +843,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               className="border-input bg-card text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-ring sm:text-sm"
               required
             />
-            <AiSuggest
-              tipo="avanco"
-              texto={title}
-              descrever={(s) =>
-                `${s.tipo in ACTION_KIND_LABEL ? ACTION_KIND_LABEL[s.tipo as ActionKind] : 'Avanço'}: ${s.titulo}`
-              }
-              onUsar={(s) => {
-                if (s.titulo) setTitle(s.titulo)
-                if (s.tipo in ACTION_KIND_LABEL && s.tipo !== 'espera') setKind(s.tipo as ActionKind)
-              }}
-            />
             {/* NUMERAÇÃO PERMANENTE — número da ação FORA do input: selo de
                leitura na edição; na criação, nota discreta (nunca P-0/A-0 ou
                número previsto). O título digitado continua puro. */}
@@ -962,7 +881,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
                    banco; o value segue sendo o ID do projeto. */}
                 {selectableProjects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    [{p.context}] {formatEntityTitle('project', p.sequence_number, p.title)}
+                    {formatEntityTitle('project', p.sequence_number, p.title)}
                   </SelectItem>
                 ))}
                 {/* B5 — vínculo atual fora da lista continua legível, com status. */}
@@ -971,7 +890,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
                     {(() => {
                       const linked = projects.find((p) => p.id === projectId)
                       return linked
-                        ? `[${linked.context}] ${formatEntityTitle('project', linked.sequence_number, linked.title)} (${linked.status})`
+                        ? `${formatEntityTitle('project', linked.sequence_number, linked.title)} (${linked.status})`
                         : 'Resultado vinculado (indisponível)'
                     })()}
                   </SelectItem>
@@ -1084,7 +1003,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             <span>
               Mais detalhes{' '}
               <span className="font-normal text-muted-foreground">
-                · descrição, contexto, prazo, estratégia
+                · descrição, prazo, situação
               </span>
             </span>
             <ChevronDown
@@ -1119,6 +1038,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {avancoLivre && (
             <div className="space-y-1.5">
               <Label htmlFor={ids.context} className="text-sm font-medium text-foreground">
                 Contexto
@@ -1136,6 +1056,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
                 </SelectContent>
               </Select>
             </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor={ids.status} className="text-sm font-medium text-foreground">
@@ -1257,39 +1178,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             </span>
           </div>
 
-          {/* FATIA 4B2 — ESTRATÉGIA (opcional), local ao Resultado do formulário.
-             Sem Resultado: sem seletor, escolha limpa (nunca herda/inferir).
-             Estratégia pertence ao Resultado — não recebe responsibility_id. */}
-          {projectId && selectedProject && (
-            <StrategySelect
-              id={ids.strategy}
-              value={strategyId}
-              onChange={(nextId) => {
-                setStrategyId(nextId)
-                setStrategyNotice(null)
-              }}
-              options={projectStrategies}
-              projectLabel={
-                selectedProject
-                  ? `[${selectedProject.context}] ${formatEntityTitle('project', selectedProject.sequence_number, selectedProject.title)}`
-                  : ''
-              }
-              onOpenCreate={() => setStrategyModalOpen(true)}
-              incompatible={strategyIncompatibleWithDraft}
-              originalArchived={originalStrategyArchived}
-              disabled={isSaving}
-            />
-          )}
-          {projectId && !selectedProject && (
-            <p className="text-xs text-muted-foreground">
-              Estratégias ficam disponíveis quando o resultado selecionado é carregado.
-            </p>
-          )}
-          {strategyNotice && (
-            <p role="alert" className="text-xs font-medium text-pegada-warning">
-              {strategyNotice}
-            </p>
-          )}
 
           {/* BLOCO 5.1 — motivo legível de bloqueio ao criar com vínculo encerrado. */}
           {blockedByClosedProject && (
@@ -1317,6 +1205,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               value={directResponsibilityId}
               onChange={setDirectResponsibilityId}
               context={context}
+              anyContext
               options={responsibilityOptions}
               disabled={isSaving}
               wishes={wishes}
@@ -1443,32 +1332,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
           </DialogFooter>
         </form>
 
-        {/* FATIA 4B2 — editor de Estratégia REUSADO (4B1) sobre o modal, para o
-           Resultado CONFIRMADO do formulário. Duas decisões separadas: salvar
-           aqui cria o grupo (não o Avanço); Salvar do Avanço é outro clique.
-           Ajuda curta de escopo do grupo criado (não há transação grupo↔Avanço). */}
-        {strategyModalOpen && selectedProject && (
-          <>
-            <p className="sr-only">
-              Salvar cria a estratégia neste resultado. Cancelar o avanço depois não apaga a
-              estratégia.
-            </p>
-            <StrategyModal
-              open
-              strategy={null}
-              projectId={selectedProject.id}
-              projectLabel={
-                selectedProject
-                  ? `[${selectedProject.context}] ${formatEntityTitle('project', selectedProject.sequence_number, selectedProject.title)}`
-                  : ''
-              }
-              onOpenChange={(next) => {
-                if (!next) setStrategyModalOpen(false)
-              }}
-              onSaved={handleInlineStrategySaved}
-            />
-          </>
-        )}
       </DialogContent>
     </Dialog>
   )

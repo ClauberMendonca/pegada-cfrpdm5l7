@@ -19,7 +19,6 @@ import {
   ArrowRight,
   ShieldCheck,
   RefreshCw,
-  ExternalLink,
   Inbox,
   Loader2,
 } from "lucide-react";
@@ -28,12 +27,7 @@ import { ownerTimezone, todayInZone } from "@/lib/datetime";
 import {
   ListRow,
   projectSummaryLine,
-  SummaryToggle,
-  useSummaryPreference,
-  useViewPreference,
-  ViewToggle,
-} from "@/components/ViewToggle";
-import { EntityNumberBadge } from "@/components/EntityNumberBadge";
+} from "@/components/ListRow";
 import { formatEntityTitle } from "@/lib/entityNumber";
 import { GuidedReview } from "@/components/GuidedReview";
 import { OQueReavaliar } from "@/components/OQueReavaliar";
@@ -61,13 +55,6 @@ export const ReviewPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
-
-  // BLOCO 3(e) — Cards/Lista só na coleção real de projetos sinalizados.
-  const [view, setView] = useViewPreference("revisao", user?.id);
-  const [showSummary, setShowSummary] = useSummaryPreference(
-    "revisao",
-    user?.id,
-  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -297,24 +284,13 @@ export const ReviewPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* BLOCO 3(c)+(e) — coleção real de projetos sinalizados, com Cards/Lista */}
+              {/* BLOCO 3(c)+(e) — coleção real de projetos sinalizados */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm font-bold uppercase tracking-wider text-pegada-warning flex items-center gap-2">
                     <AlertCircle className="w-4 h-4" aria-hidden="true" />
                     Resultados sinalizados ({flaggedProjects.length})
                   </h4>
-                  <ViewToggle
-                    view={view}
-                    onChange={setView}
-                    className="shrink-0"
-                  />
-                  {view === "list" && (
-                    <SummaryToggle
-                      checked={showSummary}
-                      onChange={setShowSummary}
-                    />
-                  )}
                 </div>
 
                 {flaggedProjects.length === 0 ? (
@@ -322,45 +298,6 @@ export const ReviewPage: React.FC = () => {
                     Nenhum resultado ativo sinalizado agora: todos têm avanço
                     “pronto” ou “em andamento”.
                   </p>
-                ) : view === "cards" ? (
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {flaggedProjects.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-xl border border-border bg-card p-3 flex items-start justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          {/* NUMERAÇÃO PERMANENTE — selo R-N do banco antes do título */}
-                          <span className="mb-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-                            <EntityNumberBadge
-                              kind="project"
-                              n={p.sequence_number}
-                              entityId={p.id}
-                            />
-                            <span className="min-w-0 text-sm font-medium text-foreground break-words">
-                              {p.title}
-                            </span>
-                          </span>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
-                            {p.context === "trabalho" ? "Trabalho" : "Vida"} ·
-                            sem avanço pronto ou em andamento
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openProjectSheet(p.id)}
-                          className="shrink-0 gap-1.5 min-h-11"
-                        >
-                          <ExternalLink
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          Abrir ficha
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
                 ) : (
                   <div className="grid gap-2">
                     {flaggedProjects.map((p) => (
@@ -371,8 +308,7 @@ export const ReviewPage: React.FC = () => {
                         onToggle={() => openProjectSheet(p.id)}
                         hint="Abrir ficha ›"
                         summary={
-                          showSummary
-                            ? [
+                          [
                                 // NUMERAÇÃO PERMANENTE — código R-N real primeiro
                                 formatEntityTitle(
                                   "project",
@@ -383,7 +319,6 @@ export const ReviewPage: React.FC = () => {
                               ]
                                 .filter(Boolean)
                                 .join(" · ")
-                            : undefined
                         }
                         numberKind="project"
                         numberValue={p.sequence_number}

@@ -120,10 +120,14 @@ jobs:
         if: failure() && env.FLY_API_TOKEN != ''
         run: |
           app=pegada-cfrpdm5l7-previa
-          flyctl status --app "$app" || true
-          flyctl machine list --app "$app" --json > maquinas.json || true
-          node -e 'for (const m of JSON.parse(require("fs").readFileSync("maquinas.json","utf8"))) { console.log(m.id, m.state, JSON.stringify(m.config && m.config.guest)); for (const e of (m.events||[]).slice(0,25)) console.log(" ", new Date(e.timestamp).toISOString(), e.type, e.status, e.source, JSON.stringify(e.request||{})) }' || true
-          flyctl logs --app "$app" --no-tail | tail -300 || true
+          # O repositório é público: nenhum e-mail pode aparecer neste registro.
+          sem_email() { sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[e-mail]/g'; }
+          { flyctl status --app "$app" || true; } 2>&1 | sem_email
+          flyctl machine list --app "$app" --json > maquinas.json 2>/dev/null || true
+          node -e 'for (const m of JSON.parse(require("fs").readFileSync("maquinas.json","utf8"))) { console.log(m.id, m.state, JSON.stringify(m.config && m.config.guest)); for (const e of (m.events||[]).slice(0,25)) console.log(" ", new Date(e.timestamp).toISOString(), e.type, e.status, e.source, JSON.stringify(e.request||{})) }' 2>&1 | sem_email || true
+          # Memória e pressão (médias de 10 s, 1 min e 5 min) dentro da máquina.
+          { flyctl ssh console --app "$app" -C "sh -c 'head -5 /proc/meminfo; cat /proc/loadavg; for f in cpu memory io; do echo \$f; cat /proc/pressure/\$f; done; cat /sys/fs/cgroup/cpu.stat 2>/dev/null'" || true; } 2>&1 | sem_email
+          { flyctl logs --app "$app" --no-tail || true; } 2>&1 | sem_email | tail -200
       - uses: actions/upload-artifact@v4
         if: always() && env.PEGADA_DONO_EMAIL != ''
         with:

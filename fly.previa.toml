@@ -27,4 +27,6 @@ primary_region = "gru" # São Paulo
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
-  memory = "256mb"
+  # Igual ao app publicado. Com 256 MB o servidor parava de responder no meio
+  # do teste de uso (verificação de saúde falhando, 503 por minutos).
+  memory = "512mb"

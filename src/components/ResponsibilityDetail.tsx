@@ -5,6 +5,7 @@
  * de cada um, e os avanços que a mantêm de pé. Cada linha leva à ficha do item.
  */
 import { Referencias } from '@/components/Referencias'
+import { Rastro } from '@/components/Rastro'
 import { Ficha } from '@/components/Ficha'
 import { Triade } from '@/components/Triade'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
@@ -183,6 +184,7 @@ export const ResponsibilityDetail: React.FC<ResponsibilityDetailProps> = ({
               </div>
             ) : null}
             <Referencias elemento="responsabilidade" id={responsibility.id} />
+            <Rastro lugar={{ responsabilidade_id: responsibility.id }} recarregar={hierarchy} />
           </>
         }
       >

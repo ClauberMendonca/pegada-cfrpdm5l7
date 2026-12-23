@@ -113,7 +113,7 @@ export function SuaSemana({
         if (a.status === 'feita') {
           if (a.completed_at && dayInZone(a.completed_at, timezone) === dia) feitos++
         } else if (a.status !== 'cancelada') {
-          const quando = a.planned_date || a.deadline || ((a.is_today_selected || a.is_next_step) ? hoje : '')
+          const quando = a.planned_date || ''
           if (quando === dia) planejados++
         }
       }

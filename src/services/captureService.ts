@@ -87,8 +87,8 @@ export const captureService = {
             resultado_id: data.project_id || undefined,
             estrategia_id: data.strategy_id || undefined,
             responsabilidade_id: data.project_id ? undefined : data.responsibility_id || undefined,
-            data_planejada: data.planned_date || undefined,
-            hora_planejada: data.planned_time || undefined,
+            quando: data.planned_date || undefined,
+            hora: data.planned_time || undefined,
           }
     let duplicate = false
     try {

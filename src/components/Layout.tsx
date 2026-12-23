@@ -23,7 +23,7 @@ import { useGlobalFilter } from '@/contexts/FilterContext'
 import { LifeWorkContext } from '@/types/execution'
 import { cn } from '@/lib/utils'
 import { PegadaNome, PegadaSimbolo } from '@/components/PegadaSimbolo'
-import { RastroPromptHost } from '@/components/RastroPromptHost'
+import { OQueFicouHost } from '@/components/OQueFicouHost'
 import { GlobalCaptureHost, abrirCaptura } from '@/components/GlobalCaptureHost'
 import { BuscaGlobal, abrirBusca } from '@/components/BuscaGlobal'
 import { Sino } from '@/components/juntos/Sino'
@@ -342,7 +342,7 @@ export default function Layout() {
         >
           <PropositoNoTopo />
           <Outlet />
-          <RastroPromptHost />
+          <OQueFicouHost />
         </main>
       </div>
 

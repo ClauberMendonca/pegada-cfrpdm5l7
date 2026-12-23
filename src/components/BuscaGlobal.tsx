@@ -36,9 +36,11 @@ interface Grupos {
   resultados: Item[]
   estrategias: Item[]
   avancos: Item[]
+  /** O que ficou de avanços concluídos: o rastro também se pesquisa. */
+  rastro: Item[]
   capturas: Item[]
 }
-const VAZIO: Grupos = { vontades: [], responsabilidades: [], resultados: [], estrategias: [], avancos: [], capturas: [] }
+const VAZIO: Grupos = { vontades: [], responsabilidades: [], resultados: [], estrategias: [], avancos: [], rastro: [], capturas: [] }
 
 interface MapaBusca {
   proposito: string
@@ -107,12 +109,21 @@ async function carregarTudo(): Promise<Grupos> {
           'Avanço livre',
         to: `/mapa/avanco/${encodeURIComponent(a.id)}`,
       })),
+    rastro: avancos
+      .filter((a) => a.status === 'feita' && Boolean(a.trail))
+      .map((a) => ({
+        id: `rastro-${a.id}`,
+        titulo: a.trail as string,
+        fio: `Ficou de ${a.title}`,
+        to: `/mapa/avanco/${encodeURIComponent(a.id)}`,
+      })),
     capturas: capturas.map((c) => ({ id: c.id, titulo: c.texto, fio: 'Para decidir', to: '/caixa' })),
   }
 }
 
 const NOMES: [keyof Grupos, string][] = [
   ['avancos', 'Avanços'],
+  ['rastro', 'Rastro'],
   ['resultados', 'Resultados'],
   ['estrategias', 'Estratégias'],
   ['vontades', 'Vontades'],

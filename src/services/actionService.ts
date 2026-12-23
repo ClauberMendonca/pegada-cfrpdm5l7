@@ -1,16 +1,18 @@
 import pb from '@/lib/pocketbase/client'
 import { ActionItem, ActionKind, EntityContext, ActionStatus } from '@/types/execution'
-import { op, lote, LoteItem, RegraError } from '@/lib/pegada/api'
-import { pedirRastro, TipoComRastro } from '@/lib/pegada/rastro'
+import { op, lote, LoteItem } from '@/lib/pegada/api'
+import { normalizarAvanco, avisarConclusao } from '@/lib/pegada/dia'
 
 export interface CreateActionInput {
   title: string
-  /** PEGADA — um dos seis tipos de avanço. Padrão: 'acao'. */
+  /** Ação (padrão) ou compromisso. */
   kind?: ActionKind
-  /** PEGADA — rastro (conclusão/decisão/destino) de Estudo, Reflexão e Ideia. */
+  /** O que ficou depois de fazer (o rastro). */
   trail?: string
+  /** Quanto tempo levou, em minutos. */
+  spent_minutes?: number
   context: EntityContext
-  /** DESCRIÇÃO OPCIONAL: texto livre de notas/orientações (não é waiting_for). */
+  /** A nota: o que é preciso saber antes de agir. */
   description?: string
   project_id?: string
   /**
@@ -41,7 +43,6 @@ export interface CreateActionInput {
   planned_time?: string
   planned_timezone?: string
   status?: ActionStatus
-  deadline?: string
   is_next_step?: boolean
   is_today_selected?: boolean
   waiting_for?: string
@@ -72,13 +73,16 @@ function editInput(data: UpdateActionInput): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   if (data.title !== undefined) out.titulo = data.title
   if (data.kind !== undefined) out.tipo = data.kind
-  if (data.description !== undefined) out.descricao = data.description
-  if (data.deadline !== undefined) out.prazo = data.deadline
-  if (data.planned_date !== undefined) out.data_planejada = data.planned_date
-  if (data.planned_time !== undefined) out.hora_planejada = data.planned_time
+  if (data.description !== undefined) out.nota = data.description
+  if (data.planned_date !== undefined) out.quando = data.planned_date
+  if (data.planned_time !== undefined) out.hora = data.planned_time
   if (data.waiting_for !== undefined) out.aguardando = data.waiting_for
+  if (data.trail !== undefined) out.o_que_ficou = data.trail
+  if (data.spent_minutes !== undefined) out.levou_minutos = data.spent_minutes
   return Object.keys(out).length ? out : null
 }
+
+const SITUACAO: Record<string, string> = { pronta: 'aberto', aguardando: 'esperando' }
 
 function statusOps(
   current: ActionItem,
@@ -90,7 +94,7 @@ function statusOps(
   // Já em Esperando, só o dia de cobrar muda: adiar a cobrança.
   if (status === current.status && !(status === 'aguardando' && cobrarEm !== undefined)) return []
   if (status === 'feita')
-    return [{ op: 'concluir_avanco', entrada: { avanco_id: id, rastro: reason } }]
+    return [{ op: 'concluir_avanco', entrada: { avanco_id: id, o_que_ficou: reason } }]
   if (status === 'cancelada')
     return [{ op: 'cancelar_avanco', entrada: { avanco_id: id, motivo: reason } }]
   const ops: LoteItem[] = []
@@ -102,8 +106,8 @@ function statusOps(
       op: 'mudar_situacao_avanco',
       entrada: {
         avanco_id: id,
-        situacao: status,
-        motivo: reason,
+        situacao: SITUACAO[status] || 'aberto',
+        aguardando: reason,
         ...(status === 'aguardando' && cobrarEm !== undefined ? { cobrar_em: cobrarEm } : {}),
       },
     })
@@ -111,27 +115,22 @@ function statusOps(
   return ops
 }
 
-/** Conclui pedindo o rastro quando a regra exigir (Estudo, Reflexão, Ideia). */
-async function concluir(action: ActionItem, rastro?: string, desfazer = true): Promise<void> {
-  try {
-    await op(
-      'concluir_avanco',
-      { avanco_id: action.id, rastro },
-      { desfazer, onDesfeito: notificarMudanca },
-    )
-  } catch (err) {
-    if (err instanceof RegraError && err.regra === 'REGRA_DO_RASTRO') {
-      const texto = await pedirRastro((action.kind || 'estudo') as TipoComRastro, action.title)
-      if (!texto) throw new Error('Conclusão cancelada: falta o rastro.')
-      await op(
-        'concluir_avanco',
-        { avanco_id: action.id, rastro: texto },
-        { desfazer, onDesfeito: notificarMudanca },
-      )
-      return
-    }
-    throw err
-  }
+/**
+ * Conclui com um toque. "O que ficou?" e "Levou quanto?" vêm depois, numa
+ * barra que não trava (avisarConclusao), a não ser que já tenham sido ditos.
+ */
+async function concluir(
+  action: ActionItem,
+  ficou?: string,
+  desfazer = true,
+  minutos?: number,
+): Promise<void> {
+  await op(
+    'concluir_avanco',
+    { avanco_id: action.id, o_que_ficou: ficou || undefined, levou_minutos: minutos },
+    { desfazer, onDesfeito: notificarMudanca },
+  )
+  if (!ficou && minutos === undefined) avisarConclusao(action)
 }
 
 export const actionService = {
@@ -150,15 +149,16 @@ export const actionService = {
       if (eu) filters.push(`user_id = '${eu}'`)
     }
     const filter = filters.length > 0 ? filters.join(' && ') : ''
-    return pb.collection('actions').getFullList<ActionItem>({
+    const lista = await pb.collection('actions').getFullList<ActionItem>({
       filter,
-      sort: '-is_next_step,-is_today_selected,-created',
+      sort: '-created',
       ...EXPAND,
     })
+    return lista.map((a) => normalizarAvanco(a))
   },
 
   async getById(id: string): Promise<ActionItem> {
-    return pb.collection('actions').getOne<ActionItem>(id, EXPAND)
+    return normalizarAvanco(await pb.collection('actions').getOne<ActionItem>(id, EXPAND))
   },
 
   async create(data: CreateActionInput): Promise<ActionItem> {
@@ -170,10 +170,9 @@ export const actionService = {
       responsabilidade_id: data.project_id ? undefined : data.responsibility_id || undefined,
       vontade_id: data.project_id ? undefined : data.wish_id || undefined,
       contexto: data.context,
-      descricao: data.description || undefined,
-      prazo: data.deadline || undefined,
-      data_planejada: data.planned_date || undefined,
-      hora_planejada: data.planned_time || undefined,
+      nota: data.description || undefined,
+      quando: data.planned_date || undefined,
+      hora: data.planned_time || undefined,
       aguardando: data.waiting_for || undefined,
       para_hoje: data.is_today_selected === true,
       principal: data.is_next_step === true,
@@ -214,7 +213,8 @@ export const actionService = {
       else ops.push(...statusOps(current, data.status, data.waiting_for))
     }
     if (ops.length) await lote(ops)
-    if (concluirDepois) await concluir(await actionService.getById(id), data.trail, false)
+    if (concluirDepois)
+      await concluir(await actionService.getById(id), data.trail, false, data.spent_minutes)
     return actionService.getById(id)
   },
 
@@ -267,6 +267,16 @@ export const actionService = {
       }
     }
     return actionService.getById(id)
+  },
+
+  /** Guarda o que ficou e quanto levou, depois de concluir. */
+  async registrarOQueFicou(id: string, ficou?: string, minutos?: number): Promise<void> {
+    const entrada: Record<string, unknown> = { avanco_id: id }
+    if (ficou !== undefined && ficou.trim()) entrada.o_que_ficou = ficou.trim()
+    if (minutos !== undefined) entrada.levou_minutos = minutos
+    if (Object.keys(entrada).length === 1) return
+    await op('editar_avanco', entrada)
+    notificarMudanca()
   },
 
   async clearAllNextSteps(): Promise<void> {

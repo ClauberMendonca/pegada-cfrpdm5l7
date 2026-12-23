@@ -12,28 +12,17 @@ export type ProjectStatus =
   | 'abandonado'
   | 'arquivado'
 
-// PEGADA — os seis tipos de avanço. Vazio em registros antigos = 'acao'.
-export type ActionKind = 'acao' | 'compromisso' | 'estudo' | 'reflexao' | 'ideia' | 'espera'
+// PEGADA — dois tipos de avanço. Compromisso tem dia e hora marcados com alguém.
+export type ActionKind = 'acao' | 'compromisso'
 
 export const ACTION_KIND_LABEL: Record<ActionKind, string> = {
   acao: 'Ação',
   compromisso: 'Compromisso',
-  estudo: 'Estudo',
-  reflexao: 'Reflexão',
-  ideia: 'Ideia',
-  espera: 'Espera',
 }
 
-/** Tipos que só se concluem com rastro (regra do rastro). */
-export const TRAIL_KINDS: ActionKind[] = ['estudo', 'reflexao', 'ideia']
-
-export type ActionStatus =
-  | 'pronta'
-  | 'em_andamento'
-  | 'aguardando'
-  | 'bloqueada'
-  | 'feita'
-  | 'cancelada'
+// Três situações à vista: aberto (pronta), Esperando (aguardando) e feito.
+// Cancelada fica para o que foi descartado.
+export type ActionStatus = 'pronta' | 'aguardando' | 'feita' | 'cancelada'
 
 export type CaptureStatus =
   | 'pendente'
@@ -43,7 +32,7 @@ export type CaptureStatus =
   | 'convertida_estrategia'
   | 'descartada'
 
-export type ProgressLogType = 'executei' | 'resultado_aconteceu'
+export type ProgressLogType = 'executei' | 'resultado_aconteceu' | 'anotacao'
 
 // FATIA 3A — RESPONSABILIDADES: base mínima (fundação da 3B/3C).
 // Responsabilidade é um compromisso contínuo assumido (não tarefa, estratégia
@@ -151,16 +140,19 @@ export interface ActionItem {
   title: string
   context: EntityContext
   status: ActionStatus
-  kind?: ActionKind | '' // PEGADA — vazio em registros antigos = 'acao'
-  trail?: string // PEGADA — rastro de Estudo, Reflexão e Ideia
-  deadline?: string // YYYY-MM-DD
-  is_next_step: boolean // Próximo avanço do Hoje
-  is_today_selected: boolean // Selecionada explicitamente para Hoje
+  kind?: ActionKind | ''
+  trail?: string // PEGADA — o que ficou depois de fazer (o rastro)
+  /** Quanto tempo levou, em minutos, dito ao concluir. */
+  spent_minutes?: number
+  /** Derivado da data: principal de hoje (ver lib/pegada/dia). */
+  is_next_step: boolean
+  /** Derivado da data: planned_date é hoje (ver lib/pegada/dia). */
+  is_today_selected: boolean
   waiting_for?: string // motivo de aguardando / bloqueada
   /** Em Esperando: desde quando espera e o dia de cobrar (AAAA-MM-DD). */
   waiting_since?: string
   follow_up_on?: string
-  description?: string // notas/orientações de execução (opcional; ausente = vazio)
+  description?: string // a nota: o que é preciso saber antes de agir
   // NUMERAÇÃO PERMANENTE: número do banco (migration 0009); ausente/0 = indisponível.
   sequence_number?: number
   // FATIA 3A — SOMENTE vínculo DIRETO do Avanço SOLTO (sem project_id).
@@ -247,6 +239,8 @@ export interface ProgressLog {
   user_id: string
   project_id?: string
   action_id?: string
+  wish_id?: string
+  responsibility_id?: string
   text: string
   log_type: ProgressLogType
   date: string // YYYY-MM-DD

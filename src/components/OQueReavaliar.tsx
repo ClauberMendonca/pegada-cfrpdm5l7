@@ -37,16 +37,16 @@ const dia = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 export function OQueReavaliar({ actions, hoje }: Props) {
   const abertos = actions.filter((a) => a.status !== 'feita' && a.status !== 'cancelada')
-  const vencidos = abertos.filter((a) => a.deadline && a.deadline < hoje)
+  const vencidos = abertos.filter((a) => a.status !== 'aguardando' && a.planned_date && a.planned_date < hoje)
   const esperas = abertos.filter(
-    (a) => (a.status === 'aguardando' || a.status === 'bloqueada') && !(a.deadline && a.deadline < hoje),
+    (a) => a.status === 'aguardando',
   )
   return (
     <section id="reavaliar" aria-label="O que reavaliar" className="scroll-mt-24 space-y-3" data-o-que-reavaliar>
       <div>
         <h3 className="text-[17px] font-semibold text-foreground">O que reavaliar</h3>
         <p className="text-sm text-muted-foreground">
-          Prazos que passaram e esperas. Para cada um: ainda vale, muda a data ou sai?
+          O que ficou de dias anteriores e as esperas. Para cada um: ainda vale, muda a data ou sai?
         </p>
       </div>
       {vencidos.length + esperas.length === 0 ? (
@@ -55,7 +55,7 @@ export function OQueReavaliar({ actions, hoje }: Props) {
         </p>
       ) : (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-2">
-          <Lista titulo="Prazo vencido" itens={vencidos} detalhe={(a) => `venceu em ${dia(a.deadline as string)}`} />
+          <Lista titulo="Ficou de antes" itens={vencidos} detalhe={(a) => `era para ${dia(a.planned_date as string)}`} />
           <Lista
             titulo="Esperando"
             itens={esperas}

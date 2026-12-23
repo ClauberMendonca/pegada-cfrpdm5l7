@@ -92,3 +92,51 @@ test('espera para cobrar quando a data chega', () => {
   assert.equal(ai.esperaParaCobrar('2026-12-22', '2026-12-21'), false)
   assert.equal(ai.esperaParaCobrar('', '2026-12-21'), false)
 })
+
+// --- Regras do Painel de execução (pocketbase/src/execucao.ts) ---
+const ex = require('../pocketbase/hooks/lib/gerado/execucao.js')
+
+test('execução: dias entre duas datas, atravessando mês e ano', () => {
+  assert.equal(ex.diasEntre('2026-12-23', '2026-12-23'), 0)
+  assert.equal(ex.diasEntre('2026-12-23', '2027-01-31'), 39)
+  assert.equal(ex.diasEntre('2027-01-31', '2026-12-23'), -39)
+})
+
+test('execução: pontualidade compara o dia feito com o combinado', () => {
+  assert.equal(ex.pontualidade('2026-12-20', '2026-12-22'), 'antes')
+  assert.equal(ex.pontualidade('2026-12-22', '2026-12-22'), 'no_dia')
+  assert.equal(ex.pontualidade('2026-12-23', '2026-12-22'), 'depois')
+  assert.equal(ex.pontualidade('2026-12-23', ''), 'sem_data')
+})
+
+test('execução: estado do resultado pelo ritmo contra o prazo', () => {
+  const base = { prazo: '2027-01-31', hoje: '2026-12-23', feitos: 2, abertos: 1, diasParado: 2 }
+  assert.equal(ex.estadoDoResultado(base), 'no_ritmo')
+  assert.equal(ex.estadoDoResultado({ ...base, diasParado: 15 }), 'parado')
+  assert.equal(ex.estadoDoResultado({ ...base, feitos: 0, diasParado: null }), 'sem_inicio')
+  assert.equal(ex.estadoDoResultado({ ...base, feitos: 0, abertos: 0, diasParado: null }), 'sem_avanco')
+  assert.equal(ex.estadoDoResultado({ ...base, prazo: '2026-12-01' }), 'passou_do_prazo')
+  assert.equal(ex.estadoDoResultado({ ...base, prazo: '' }), 'no_ritmo')
+})
+
+test('execução: responsabilidade em dia, esfriando ou sem cuidado', () => {
+  assert.equal(ex.estadoDaResponsabilidade(0), 'em_dia')
+  assert.equal(ex.estadoDaResponsabilidade(13), 'em_dia')
+  assert.equal(ex.estadoDaResponsabilidade(14), 'esfriando')
+  assert.equal(ex.estadoDaResponsabilidade(28), 'sem_cuidado')
+  assert.equal(ex.estadoDaResponsabilidade(null), 'sem_cuidado')
+})
+
+test('execução: quadrinho da faixa de 12 semanas', () => {
+  assert.equal(ex.semanaDaFaixa('2026-12-23', '2026-12-23'), 11)
+  assert.equal(ex.semanaDaFaixa('2026-12-17', '2026-12-23'), 11)
+  assert.equal(ex.semanaDaFaixa('2026-12-16', '2026-12-23'), 10)
+  assert.equal(ex.semanaDaFaixa('2026-10-01', '2026-12-23'), 0)
+  assert.equal(ex.semanaDaFaixa('2026-09-30', '2026-12-23'), -1)
+  assert.equal(ex.semanaDaFaixa('2026-12-24', '2026-12-23'), -1)
+})
+
+test('execução: porcentagem sem divisão por zero', () => {
+  assert.equal(ex.porCento(11, 14), 79)
+  assert.equal(ex.porCento(0, 0), 0)
+})

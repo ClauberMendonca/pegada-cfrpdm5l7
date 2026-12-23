@@ -33,6 +33,7 @@ import { GuidedReview } from "@/components/GuidedReview";
 import { OQueReavaliar } from "@/components/OQueReavaliar";
 import { SuaSemana } from "@/components/FioESemana";
 import { TempoDaSemana } from "@/components/TempoDaSemana";
+import { PainelDeExecucao } from "@/components/PainelDeExecucao";
 
 /**
  * BLOCO 3 — Revisão acionável.
@@ -148,6 +149,9 @@ export const ReviewPage: React.FC = () => {
           </Badge>
         )}
       </div>
+
+      {/* PEGADA — o Painel: o que foi entregue, no combinado e com porquê */}
+      <PainelDeExecucao />
 
       {/* PEGADA — Revisão guiada, passo a passo, sobre ver_resumo_semana */}
       <GuidedReview onChanged={retry} />

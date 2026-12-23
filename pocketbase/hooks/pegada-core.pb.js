@@ -28,6 +28,7 @@ function pegadaRota(e) {
   // Regras AI-first escritas em TypeScript (pocketbase/src/metodo-ai.ts),
   // compiladas por `pnpm build:servidor`. É um .js comum: o require funciona.
   var ai = require(__hooks + '/lib/gerado/metodo-ai.js')
+  var ex = require(__hooks + '/lib/gerado/execucao.js')
 
   var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
@@ -113,6 +114,36 @@ function pegadaRota(e) {
       return new DateTime().time().in(new Timezone(tz)).format('2006-01-02')
     } catch (_) {
       return new Date().toISOString().slice(0, 10)
+    }
+  }
+
+  function fusoDe(app, userId) {
+    try {
+      return app.findRecordById('users', userId).getString('timezone') || 'America/Sao_Paulo'
+    } catch (_) {
+      return 'America/Sao_Paulo'
+    }
+  }
+
+  /** O dia civil (AAAA-MM-DD), no fuso da pessoa, de um instante guardado em UTC. */
+  function diaLocalDe(valor, tz) {
+    var s = String(valor || '')
+    if (!s || s.indexOf('0001-01-01') === 0) return ''
+    try {
+      return new DateTime(s).time().in(new Timezone(tz)).format('2006-01-02')
+    } catch (_) {
+      return s.slice(0, 10)
+    }
+  }
+
+  /** Lê um campo JSON do banco como objeto comum. */
+  function lerJson(raw) {
+    try {
+      if (typeof raw === 'string') return JSON.parse(raw)
+      if (raw && typeof raw.string === 'function') return JSON.parse(raw.string())
+      return JSON.parse(JSON.stringify(raw))
+    } catch (_) {
+      return null
     }
   }
 
@@ -1517,6 +1548,333 @@ function pegadaRota(e) {
             0,
             { u: u },
           ).length,
+        }
+      },
+    },
+
+    ver_execucao: {
+      scope: 'ler',
+      write: false,
+      title: 'Ver a execução',
+      description:
+        'O Painel de execução em números: o que foi entregue no período (avanços concluídos, Resultados alcançados e quem executou), quanto saiu no combinado (antes, no dia ou depois da primeira data combinada), quanto tinha porquê (construir, sustentar, livres), o tempo dito ao concluir, cada Resultado ativo na linha do tempo (avanços feitos por dia, abertos com data, prazo e ritmo), o que pede atenção (prazo chegando sem início, o que passou da data, o que ficou esquecido e há quantos dias) e cada Responsabilidade nas últimas 12 semanas. Use quando a pessoa perguntar como está indo, o que entregou ou o que está ficando para trás. Padrão: últimos 30 dias.',
+      schema: {
+        type: 'object',
+        properties: {
+          dias: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 366,
+            description: 'tamanho do período em dias (padrão 30)',
+          },
+        },
+      },
+      run: function (ctx, input) {
+        var app = ctx.app
+        var u = ctx.userId
+        var dias = Math.max(1, Math.min(366, parseInt(input.dias, 10) || 30))
+        var hoje = todayFor(app, u)
+        var tz = fusoDe(app, u)
+        var janela = Math.max(dias, ex.SEMANAS_DA_FAIXA * 7)
+        var since = new DateTime().addDate(0, 0, -(janela + 1)).string()
+        var purpose = purposeOf(app, u)
+        var cache = {}
+
+        // Quem executou cada avanço concluído, pelo que o Histórico guardou.
+        var quem = {}
+        var evs = app.findRecordsByFilter('audit_events', 'user_id = {:u} && created >= {:s}', 'created', 0, 0, {
+          u: u,
+          s: since,
+        })
+        for (var e = 0; e < evs.length; e++) {
+          var mud = lerJson(evs[e].get('changes')) || []
+          var por = evs[e].getString('executado_por') || (evs[e].getString('actor_type') === 'pessoa' ? 'pessoa' : '')
+          for (var m = 0; m < mud.length; m++) {
+            if (mud[m] && mud[m].c === 'actions' && mud[m].after && mud[m].after.status === 'feita')
+              quem[mud[m].id] = por
+          }
+        }
+
+        var done = app.findRecordsByFilter(
+          'actions',
+          "user_id = {:u} && status = 'feita' && completed_at >= {:s}",
+          'completed_at',
+          0,
+          0,
+          { u: u, s: since },
+        )
+        var entregue = { avancos: 0, em_resultado: 0, por_quem: { pessoa: 0, juntos: 0, agente: 0, sem_registro: 0 } }
+        var combinado = { com_data: 0, antes: 0, no_dia: 0, depois: 0, sem_data: 0, remarcados: 0 }
+        var porque = { construir: 0, sustentar: 0, livres: 0 }
+        var tempo = { total_minutos: 0, construir: 0, sustentar: 0, livres: 0, sem_tempo: 0 }
+        var faixa = {}
+        var ultimoDaResp = {}
+        for (var i = 0; i < done.length; i++) {
+          var a = done[i]
+          var dia = diaLocalDe(a.get('completed_at'), tz)
+          if (!dia) continue
+          var f = fioOf(app, a, purpose, cache)
+          if (f.responsabilidade) {
+            var rid = f.responsabilidade.id
+            var sem = ex.semanaDaFaixa(dia, hoje)
+            if (sem >= 0) {
+              if (!faixa[rid]) faixa[rid] = []
+              faixa[rid][sem] = (faixa[rid][sem] || 0) + 1
+            }
+            if (!ultimoDaResp[rid] || dia > ultimoDaResp[rid]) ultimoDaResp[rid] = dia
+          }
+          var atras = ex.diasEntre(dia, hoje)
+          if (atras < 0 || atras >= dias) continue
+          entregue.avancos++
+          if (f.resultado) entregue.em_resultado++
+          var q = quem[a.id]
+          entregue.por_quem[q === 'pessoa' || q === 'juntos' || q === 'agente' ? q : 'sem_registro']++
+          var primeira = a.getString('first_planned_date') || a.getString('planned_date')
+          var p = ex.pontualidade(dia, primeira)
+          combinado[p]++
+          if (p !== 'sem_data') combinado.com_data++
+          if (primeira && a.getString('planned_date') && a.getString('planned_date') !== primeira)
+            combinado.remarcados++
+          var onde = f.apoio === 'vontade' ? 'construir' : f.apoio === 'responsabilidade' ? 'sustentar' : 'livres'
+          porque[onde]++
+          var min = a.getInt('spent_minutes') || 0
+          if (min) {
+            tempo.total_minutos += min
+            tempo[onde] += min
+          } else tempo.sem_tempo++
+        }
+        combinado.percentual = ex.porCento(combinado.antes + combinado.no_dia, combinado.com_data)
+        porque.percentual = ex.porCento(porque.construir + porque.sustentar, entregue.avancos)
+
+        // Resultados alcançados no período, com a folga contra o prazo.
+        var inicioDoPeriodo = new DateTime().addDate(0, 0, -(dias + 1)).string()
+        var alcancados = []
+        var concl = app.findRecordsByFilter(
+          'projects',
+          "user_id = {:u} && status = 'concluido' && achieved_at >= {:s}",
+          '-achieved_at',
+          0,
+          0,
+          { u: u, s: inicioDoPeriodo },
+        )
+        for (var c = 0; c < concl.length; c++) {
+          var quandoFoi = diaLocalDe(concl[c].get('achieved_at'), tz)
+          if (!quandoFoi || ex.diasEntre(quandoFoi, hoje) >= dias) continue
+          var prazoC = concl[c].getString('deadline')
+          alcancados.push({
+            id: concl[c].id,
+            numero: concl[c].getInt('sequence_number') || null,
+            titulo: concl[c].getString('title'),
+            prazo: prazoC,
+            alcancado_em: quandoFoi,
+            // positivo = dias antes do prazo; negativo = dias depois
+            folga_dias: prazoC ? ex.diasEntre(quandoFoi, prazoC) : null,
+            pontualidade: ex.pontualidade(quandoFoi, prazoC),
+          })
+        }
+
+        // Cada Resultado ativo na linha do tempo.
+        var actives = app
+          .findRecordsByFilter('projects', "user_id = {:u} && status = 'ativo'", 'deadline', 0, 0, { u: u })
+          .concat(resultadosDeOutros(app, u, "status = 'ativo'"))
+          .sort(PORPRAZO)
+        var semInicio = []
+        var foraDoPrazo = []
+        var resultados = actives.map(function (r) {
+          var acts = todos(app, 'actions', "project_id = {:p} && status != 'cancelada'", { p: r.id })
+          var feitos = []
+          var comData = []
+          var abertos = 0
+          var ultimo = ''
+          for (var j = 0; j < acts.length; j++) {
+            if (acts[j].getString('status') === 'feita') {
+              var d = diaLocalDe(acts[j].get('completed_at'), tz)
+              if (!d) continue
+              feitos.push({ dia: d, por: quem[acts[j].id] || '' })
+              if (d > ultimo) ultimo = d
+            } else {
+              abertos++
+              var qd = acts[j].getString('planned_date')
+              if (qd) comData.push({ dia: qd, vencido: qd < hoje })
+            }
+          }
+          feitos.sort(function (x, y) {
+            return x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : 0
+          })
+          var prazo = r.getString('deadline')
+          var parado = ultimo ? Math.max(0, ex.diasEntre(ultimo, hoje)) : null
+          var v = {
+            id: r.id,
+            numero: r.getInt('sequence_number') || null,
+            titulo: r.getString('title'),
+            compartilhado: compartilhado(r),
+            inicio: diaLocalDe(r.get('created'), tz),
+            prazo: prazo,
+            dias_para_o_prazo: prazo ? ex.diasEntre(hoje, prazo) : null,
+            avancos_feitos: feitos.length,
+            avancos_abertos: abertos,
+            feitos: feitos,
+            abertos_com_data: comData,
+            dias_parado: parado,
+            estado: ex.estadoDoResultado({
+              prazo: prazo,
+              hoje: hoje,
+              feitos: feitos.length,
+              abertos: abertos,
+              diasParado: parado,
+            }),
+          }
+          var resumo = { id: v.id, numero: v.numero, titulo: v.titulo, prazo: prazo, dias: v.dias_para_o_prazo }
+          if (v.estado === 'passou_do_prazo') foraDoPrazo.push(resumo)
+          else if (feitos.length === 0 && prazo && v.dias_para_o_prazo <= ex.DIAS_DE_PRAZO_PERTO) {
+            resumo.sem_avanco_definido = abertos === 0
+            semInicio.push(resumo)
+          }
+          return v
+        })
+
+        // O que passou da data e o que ficou esquecido.
+        var abertosMeus = todos(app, 'actions', "user_id = {:u} && status = 'pronta'", { u: u })
+        var passaram = []
+        var grupos = {}
+        for (var k = 0; k < abertosMeus.length; k++) {
+          var ab = abertosMeus[k]
+          var qdo = ab.getString('planned_date')
+          if (qdo) {
+            if (qdo < hoje)
+              passaram.push({ id: ab.id, titulo: ab.getString('title'), quando: qdo, dias: ex.diasEntre(qdo, hoje) })
+            continue
+          }
+          var idade = ex.diasEntre(diaLocalDe(ab.get('created'), tz) || hoje, hoje)
+          if (idade <= ex.DIAS_ESQUECIDO) continue
+          var fa = fioOf(app, ab, purpose, cache)
+          var casa = fa.resultado
+            ? { tipo: 'resultado', id: fa.resultado.id, titulo: fa.resultado.titulo }
+            : fa.responsabilidade
+              ? { tipo: 'responsabilidade', id: fa.responsabilidade.id, titulo: fa.responsabilidade.titulo }
+              : fa.vontade
+                ? { tipo: 'vontade', id: fa.vontade.id, titulo: fa.vontade.titulo }
+                : { tipo: 'livre', id: '', titulo: 'Avanços livres' }
+          var gk = casa.tipo + ':' + casa.id
+          if (!grupos[gk]) grupos[gk] = { onde: casa, quantidade: 0, mais_velho_dias: 0 }
+          grupos[gk].quantidade++
+          if (idade > grupos[gk].mais_velho_dias) grupos[gk].mais_velho_dias = idade
+        }
+        passaram.sort(function (x, y) {
+          return y.dias - x.dias
+        })
+        var esperas = todos(
+          app,
+          'actions',
+          "user_id = {:u} && status = 'aguardando' && follow_up_on != '' && follow_up_on < {:d}",
+          { u: u, d: hoje },
+        ).map(function (w) {
+          return {
+            id: w.id,
+            titulo: w.getString('title'),
+            aguardando: w.getString('waiting_for'),
+            cobrar_em: w.getString('follow_up_on'),
+            dias: ex.diasEntre(w.getString('follow_up_on'), hoje),
+          }
+        })
+        var caps = todos(app, 'captures', "user_id = {:u} && status = 'pendente'", { u: u })
+        var capMaisVelha = 0
+        for (var cp = 0; cp < caps.length; cp++) {
+          var ic = ex.diasEntre(diaLocalDe(caps[cp].get('created'), tz) || hoje, hoje)
+          if (ic > capMaisVelha) capMaisVelha = ic
+        }
+        var vontadesSoltas = todos(app, 'wishes', "user_id = {:u} && status = 'ativa'", { u: u })
+          .filter(function (w) {
+            var temResultado =
+              todos(
+                app,
+                'projects',
+                "user_id = {:u} && wish_id = {:w} && status != 'abandonado' && status != 'arquivado'",
+                { u: u, w: w.id },
+              ).length > 0
+            if (temResultado) return false
+            return todos(app, 'actions', "user_id = {:u} && wish_id = {:w} && status != 'cancelada'", { u: u, w: w.id }).length === 0
+          })
+          .map(function (w) {
+            return { id: w.id, titulo: w.getString('title') }
+          })
+
+        // Cada Responsabilidade nas últimas semanas.
+        var responsabilidades = todos(app, 'responsibilities', "user_id = {:u} && status = 'ativa'", { u: u })
+          .map(function (r) {
+            var semanas = []
+            for (var s = 0; s < ex.SEMANAS_DA_FAIXA; s++) semanas.push((faixa[r.id] && faixa[r.id][s]) || 0)
+            var ult = ultimoDaResp[r.id] ? ex.diasEntre(ultimoDaResp[r.id], hoje) : null
+            return {
+              id: r.id,
+              titulo: r.getString('title'),
+              semanas: semanas,
+              dias_desde_o_ultimo: ult,
+              estado: ex.estadoDaResponsabilidade(ult),
+            }
+          })
+          .sort(function (x, y) {
+            var ox = x.dias_desde_o_ultimo === null ? 9999 : x.dias_desde_o_ultimo
+            var oy = y.dias_desde_o_ultimo === null ? 9999 : y.dias_desde_o_ultimo
+            return ox - oy
+          })
+        var emDia = responsabilidades.filter(function (r) {
+          return r.estado === 'em_dia'
+        }).length
+
+        // A leitura: o que os números dizem, em frases. Regras fixas, sem IA.
+        var leitura = []
+        if (entregue.avancos === 0) leitura.push('Nenhum avanço concluído neste período.')
+        else if (entregue.em_resultado * 4 <= entregue.avancos && actives.length > 0)
+          leitura.push(
+            (entregue.em_resultado === 0 ? 'Nenhum' : 'Só ' + entregue.em_resultado) +
+              ' dos ' +
+              entregue.avancos +
+              ' avanços concluídos ' +
+              (entregue.em_resultado === 1 ? 'empurrou' : 'empurraram') +
+              ' um Resultado ativo.',
+          )
+        if (semInicio.length > 0)
+          leitura.push(
+            semInicio.length === 1
+              ? 'Um Resultado com prazo perto ainda não tem nenhum avanço feito.'
+              : semInicio.length + ' Resultados com prazo perto ainda não têm nenhum avanço feito.',
+          )
+        if (combinado.com_data >= 5 && combinado.percentual < 60)
+          leitura.push('Menos de 6 em cada 10 avanços com data saíram no combinado.')
+
+        return {
+          periodo_dias: dias,
+          hoje: hoje,
+          entregue: {
+            avancos: entregue.avancos,
+            em_resultado: entregue.em_resultado,
+            por_quem: entregue.por_quem,
+            resultados_alcancados: alcancados,
+            resultados_ativos: actives.length,
+          },
+          no_combinado: combinado,
+          com_porque: porque,
+          tempo: tempo,
+          leitura: leitura,
+          resultados: resultados,
+          atencao: {
+            prazo_sem_inicio: semInicio,
+            passou_do_prazo: foraDoPrazo,
+            passou_da_data: { total: passaram.length, avancos: passaram.slice(0, 20) },
+            cobrancas_vencidas: esperas,
+            esquecidos: Object.keys(grupos)
+              .map(function (g) {
+                return grupos[g]
+              })
+              .sort(function (x, y) {
+                return y.quantidade - x.quantidade
+              }),
+            capturas: { quantidade: caps.length, mais_velha_dias: capMaisVelha },
+            vontades_sem_resultado: vontadesSoltas,
+          },
+          responsabilidades: responsabilidades,
+          responsabilidades_em_dia: emDia,
         }
       },
     },
@@ -4772,6 +5130,7 @@ function pegadaRota(e) {
     'TEMPO: não há relógio. Ao concluir, se a pessoa disser quanto levou (ou se for natural perguntar "levou quanto?" no fechamento do dia), grave em levou_minutos. A Revisão soma o tempo por Vontade, Responsabilidade e Resultado. Nunca cobre o tempo de cada coisa.',
     'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
+    'EXECUÇÃO: quando a pessoa quiser ver o que entregou, se está no combinado ou o que ficou para trás, use ver_execucao. Diga poucos números e aponte o Painel, na Revisão do app, para ela ver o resto.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
     'FONTE: só vale como fato o que a pessoa disse nesta conversa ou o que o Pegada devolve agora. Nota sua, memória de outra conversa, resumo ou relato de terceiros sem a mensagem original é pista, não fato. Antes de registrar, mudar ou avisar alguém por causa de uma pista assim, confirme com a pessoa em uma pergunta ("você comentou que X: ainda vale?"). Se agiu sobre algo que não era verdade, diga, desfaça com desfazer e anote com registrar_insight.',
@@ -5104,6 +5463,10 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
     { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois (o avanço fica aberto e sem data), ou decidir_resultado com futuro.' },
     { a_pessoa_diz: 'Como estou indo?', voce: 'ver_roteiro com momento semana, depois ver_resumo_semana.' },
+    {
+      a_pessoa_diz: 'O que eu entreguei? Estou em dia? O que estou esquecendo?',
+      voce: 'ver_execucao (padrão 30 dias). Responda com até três números e o que pede atenção primeiro; o Painel completo fica na Revisão do app.',
+    },
     { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
     { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },
     { a_pessoa_diz: 'Desfaz', voce: 'desfazer com o evento_id da última operação.' },

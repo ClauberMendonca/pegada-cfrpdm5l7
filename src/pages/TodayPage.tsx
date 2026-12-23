@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { dayInZone, formatCalendarDay, todayInZone, ownerTimezone } from '@/lib/datetime'
 import { ficouDeAntes } from '@/lib/pegada/dia'
+import { repetirAvanco } from '@/lib/pegada/repeticao'
 import { FioESemana } from '@/components/FioESemana'
 import { fichaDoAvanco } from '@/lib/pegada/enderecos'
 import { cn } from '@/lib/utils'
@@ -401,16 +402,17 @@ export const TodayPage: React.FC = () => {
                             </form>
                           ) : (
                             <div className="flex flex-wrap gap-2">
+                              {/* Um toque cada: o avanço muda de lugar e a linha fecha. */}
                               <button
                                 type="button"
                                 className={ACAO_DA_LINHA}
                                 disabled={savingActionId !== null}
                                 onClick={() => {
                                   setAberta(null)
-                                  void gravar(action.id, () => tirarDeHoje(action), 'Não foi possível tirar de Hoje')
+                                  void paraAmanha(action)
                                 }}
                               >
-                                Deixar para depois
+                                Amanhã
                               </button>
                               <button
                                 type="button"
@@ -424,8 +426,46 @@ export const TodayPage: React.FC = () => {
                                   })
                                 }
                               >
-                                Estou esperando alguém
+                                Esperando
                               </button>
+                              <button
+                                type="button"
+                                className={ACAO_DA_LINHA}
+                                disabled={savingActionId !== null}
+                                onClick={() => {
+                                  setAberta(null)
+                                  void gravar(action.id, () => tirarDeHoje(action), 'Não foi possível guardar para depois')
+                                }}
+                              >
+                                Depois
+                              </button>
+                              {!action.recurrence_series_id &&
+                                (
+                                  [
+                                    ['Repetir todo dia', 'dia'],
+                                    ['Repetir toda semana', 'semana'],
+                                  ] as const
+                                ).map(([nome, ritmo]) => (
+                                  <button
+                                    key={ritmo}
+                                    type="button"
+                                    className={ACAO_DA_LINHA}
+                                    disabled={savingActionId !== null}
+                                    onClick={() => {
+                                      setAberta(null)
+                                      void gravar(
+                                        action.id,
+                                        async () => {
+                                          await repetirAvanco(action.id, ritmo)
+                                          toast({ title: nome === 'Repetir todo dia' ? 'Agora se repete todo dia' : 'Agora se repete toda semana', description: 'Ao concluir, a próxima vez nasce sozinha.' })
+                                        },
+                                        'Não foi possível repetir',
+                                      )
+                                    }}
+                                  >
+                                    {nome}
+                                  </button>
+                                ))}
                               <Link to={fichaDoAvanco(action.id)} className={ACAO_DA_LINHA}>
                                 Abrir
                               </Link>

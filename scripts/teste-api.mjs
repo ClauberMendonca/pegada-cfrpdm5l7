@@ -532,6 +532,8 @@ async function main() {
   confere('espera sem "aguardando" é recusada', esperaSem.status >= 400, esperaSem)
   const espera = await op('criar_avanco', { titulo: 'Resposta do médico', tipo: 'espera', aguardando: 'Dra. Ana' })
   confere('criar espera com "aguardando"', espera.status === 200, espera)
+  const fioSemPrincipal = await op('ver_fio_de_hoje')
+  confere('sem principal, o fio oferece o próximo passo de cada resultado ativo', (fioSemPrincipal.json?.resultado?.candidatos_a_principal || []).some((c) => c.resultado_id === resId && c.avanco?.id), fioSemPrincipal)
   const principal = await op('definir_avanco_principal', { avanco_id: avId })
   confere('definir avanço principal', principal.status === 200, principal)
   const paraHoje = await op('escolher_para_hoje', { avanco_id: estudoId, hoje: true })

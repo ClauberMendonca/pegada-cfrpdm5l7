@@ -56,6 +56,26 @@ export function PropostasParaDecidir() {
     }
   }
 
+  // Um lote proposto pelo agente (a escada, uma rodada) se confirma de uma vez.
+  const confirmarTodas = async () => {
+    setOcupado(true)
+    let feitas = 0
+    let falha = ''
+    for (const p of propostas) {
+      try {
+        await decidirProposta(p.id, true)
+        feitas++
+      } catch (e) {
+        falha = (e as Error).message
+      }
+    }
+    if (feitas) toast.success(feitas === 1 ? 'Uma proposta confirmada' : `${feitas} propostas confirmadas`)
+    if (falha) toast.error(falha)
+    await carregar().catch(() => undefined)
+    window.dispatchEvent(new Event('pegada:mudou'))
+    setOcupado(false)
+  }
+
   if (propostas.length === 0) return null
 
   return (
@@ -63,6 +83,11 @@ export function PropostasParaDecidir() {
       <h2 className="text-[17px] font-semibold text-foreground">
         Propostas de agentes <span className="font-normal text-muted-foreground">({propostas.length})</span>
       </h2>
+      {propostas.length > 1 && (
+        <Button variant="outline" disabled={ocupado} onClick={confirmarTodas} className="min-h-11" data-confirmar-todas>
+          Confirmar as {propostas.length}
+        </Button>
+      )}
       {propostas.map((p) => (
         <div key={p.id} className="rounded-2xl border border-ion bg-ion-suave p-4">
           <p className="flex items-center gap-2 text-sm text-ion-tinta">

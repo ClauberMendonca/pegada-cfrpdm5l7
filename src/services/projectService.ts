@@ -7,6 +7,8 @@ export interface CreateProjectInput {
   context: EntityContext
   status?: ProjectStatus
   completion_condition?: string
+  /** Próxima parada da rodada; '' limpa. Só na edição. */
+  next_stop?: string
   deadline?: string
   /** FATIA 3C1 — vínculo opcional com Responsabilidade: ID nativo; '' remove;
      OMITIR (undefined) em update mantém o vínculo atual. */
@@ -74,6 +76,7 @@ export const projectService = {
     if (data.title !== undefined) edit.titulo = data.title
     if (data.deadline !== undefined) edit.prazo = data.deadline
     if (data.completion_condition !== undefined) edit.como_sei = data.completion_condition
+    if (data.next_stop !== undefined) edit.proxima_parada = data.next_stop
     if (data.responsibility_id !== undefined) edit.responsabilidade_id = data.responsibility_id
     if (data.wish_id !== undefined) edit.vontade_id = data.wish_id
     if (data.context !== undefined) edit.contexto = data.context

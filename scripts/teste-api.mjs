@@ -838,6 +838,18 @@ async function main() {
   await op('concluir_avanco', { avanco_id: pAntes, levou_minutos: 20 })
   await op('concluir_avanco', { avanco_id: pRemarcado })
   await op('criar_avanco', { titulo: 'Painel: ficou para trás', resultado_id: resId, quando: '2020-01-01' })
+  // --- Registro retroativo: concluir em um dia passado ---
+  const retroId = acharId((await op('criar_avanco', { titulo: 'Retroativo: feito semana passada', resultado_id: resId, quando: la(-7) })).json?.resultado)
+  const retroFuturo = await op('concluir_avanco', { avanco_id: retroId, concluido_em: la(2) })
+  confere('concluir em dia futuro é recusado', retroFuturo.status !== 200 && JSON.stringify(retroFuturo.json || '').includes('CONCLUSAO_NO_FUTURO'), retroFuturo)
+  const retroOk = await op('concluir_avanco', { avanco_id: retroId, concluido_em: la(-7), levou_minutos: 15 })
+  confere('concluir em dia passado grava o dia pedido', retroOk.status === 200 && retroOk.json?.resultado?.concluido_em === la(-7), retroOk)
+  const retroEdit = await op('editar_avanco', { avanco_id: retroId, concluido_em: la(-5) })
+  confere('editar corrige o dia da conclusão de um avanço feito', retroEdit.status === 200, retroEdit)
+  const retroAberto = acharId((await op('criar_avanco', { titulo: 'Retroativo: ainda aberto', resultado_id: resId })).json?.resultado)
+  const retroRecusa = await op('editar_avanco', { avanco_id: retroAberto, concluido_em: la(-1) })
+  confere('editar não aceita concluido_em em avanço aberto', retroRecusa.status !== 200, retroRecusa)
+  await op('cancelar_avanco', { avanco_id: retroAberto })
   const exe = await op('ver_execucao', { dias: 30 })
   const pe = exe.json?.resultado || {}
   confere('ver a execução', exe.status === 200 && pe.periodo_dias === 30, exe)

@@ -29,20 +29,15 @@ function pegadaRota(e) {
   // compiladas por `pnpm build:servidor`. É um .js comum: o require funciona.
   var ai = require(__hooks + '/lib/gerado/metodo-ai.js')
 
-  var VERSION = '0.1.0'
+  var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
   var REF_ELEMENTS = ['responsabilidade', 'resultado', 'estrategia', 'avanco']
   var SUGGESTED_ACTIVE_RESULTS = 5
-  var KINDS = ['acao', 'compromisso', 'estudo', 'reflexao', 'ideia', 'espera']
-  var KIND_LABEL = {
-    acao: 'Ação',
-    compromisso: 'Compromisso',
-    estudo: 'Estudo',
-    reflexao: 'Reflexão',
-    ideia: 'Ideia',
-    espera: 'Espera',
-  }
-  var TRAIL_KINDS = ['estudo', 'reflexao', 'ideia']
+  // Dois tipos: Ação e Compromisso (tem dia e hora marcados com alguém).
+  // Os tipos antigos seguem aceitos na entrada e viram Ação.
+  var KINDS = ['acao', 'compromisso']
+  var KIND_LABEL = { acao: 'Ação', compromisso: 'Compromisso' }
+  var OLD_KINDS = { estudo: 'acao', reflexao: 'acao', ideia: 'acao', espera: 'acao' }
   // Escopos de um agente. 'propor' deixa as escolhas do método pendentes;
   // 'escolher' as executa em nome da pessoa. 'excluir' e 'compartilhar' abrem
   // o que antes era só do dono, sempre com confirmação. 'confirmar' deixa o
@@ -53,7 +48,7 @@ function pegadaRota(e) {
 
   // Como "desfazer uma criação" sem apagar (exclusão física é bloqueada).
   var CANCEL_ON_UNDO = {
-    actions: { status: 'cancelada', is_next_step: false, is_today_selected: false },
+    actions: { status: 'cancelada', is_next_step: false },
     projects: { status: 'arquivado' },
     captures: { status: 'descartada' },
     responsibilities: { status: 'arquivada' },
@@ -84,6 +79,16 @@ function pegadaRota(e) {
       obj[key] !== undefined &&
       obj[key] !== null
     )
+  }
+
+  /** Texto em minúsculas e sem acento, para busca. */
+  function semAcento(v) {
+    var t = str(v).toLowerCase()
+    try {
+      return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    } catch (_) {
+      return t
+    }
   }
 
   function norm(v) {
@@ -279,7 +284,6 @@ function pegadaRota(e) {
       acts[i].set('user_id', dono)
       acts[i].set('delegated_by', '')
       acts[i].set('is_next_step', false)
-      acts[i].set('is_today_selected', false)
       app.save(acts[i])
     }
     // O que essa pessoa tinha passado adiante segue com quem está fazendo.
@@ -472,6 +476,8 @@ function pegadaRota(e) {
       anexosDe('resultado', projetos[q].id)
     }
     if (elemento === 'responsabilidade') anexosDe('responsabilidade', id)
+    if (elemento === 'vontade') junta(notas, todos(app, 'progress_logs', 'wish_id = {:id}', { id: id }))
+    if (elemento === 'responsabilidade') junta(notas, todos(app, 'progress_logs', 'responsibility_id = {:id}', { id: id }))
 
     var proprio = function (lista) {
       var n = 0
@@ -578,8 +584,13 @@ function pegadaRota(e) {
   }
 
   function actionView(app, a, purpose, cache, viewer) {
-    var kind = a.getString('kind') || 'acao'
+    var kind = kindOf(a)
     var passou = a.getString('delegated_by')
+    var hoje = (cache && cache.__hoje) || todayFor(app, viewer || a.getString('user_id'))
+    if (cache) cache.__hoje = hoje
+    var quando = a.getString('planned_date')
+    var st = a.getString('status')
+    var aberto = st !== 'feita' && st !== 'cancelada'
     return {
       responsavel_id: a.getString('user_id'),
       passado_por: passou ? pessoaView(app, passou) : null,
@@ -588,17 +599,19 @@ function pegadaRota(e) {
       titulo: a.getString('title'),
       tipo: kind,
       tipo_nome: KIND_LABEL[kind],
-      status: a.getString('status'),
+      situacao: situacaoDe(st),
+      status: st,
       contexto: a.getString('context'),
-      principal: a.getBool('is_next_step'),
-      para_hoje: a.getBool('is_today_selected'),
-      prazo: a.getString('deadline'),
-      data_planejada: a.getString('planned_date'),
-      hora_planejada: a.getString('planned_time'),
+      quando: quando,
+      hora: a.getString('planned_time'),
+      principal: aberto && a.getBool('is_next_step') && quando === hoje,
+      para_hoje: aberto && quando === hoje,
+      ficou_de_antes: aberto && !!quando && quando < hoje,
       aguardando: a.getString('waiting_for'),
       esperando_desde: a.getString('waiting_since'),
       cobrar_em: a.getString('follow_up_on'),
       rastro: a.getString('trail'),
+      levou_minutos: a.getInt('spent_minutes') || 0,
       fio: fioOf(app, a, purpose, cache, viewer),
       repete: repeticaoView(app, a),
     }
@@ -763,12 +776,12 @@ function pegadaRota(e) {
       var est = strategyId ? safeFind(app, 'strategies', strategyId) : null
       if (!est || est.getString('status') !== 'ativa') strategyId = ''
     }
-    var kind = a.getString('kind') || 'acao'
+    var kind = kindOf(a)
     var nova = ctx.create('actions', {
       title: a.getString('title'),
       kind: kind,
       context: a.getString('context'),
-      status: kind === 'espera' ? 'aguardando' : 'pronta',
+      status: 'pronta',
       project_id: projectId || undefined,
       strategy_id: strategyId || undefined,
       responsibility_id: a.getString('responsibility_id') || undefined,
@@ -782,17 +795,113 @@ function pegadaRota(e) {
       recurrence_ordinal: maior + 1,
       recurrence_revision: 1,
     })
-    return { avanco_id: nova.id, data_planejada: data }
+    return { avanco_id: nova.id, quando: data }
   }
 
   // ---------------------------------------------------------------- regras compartilhadas
 
   function resolveKind(v, fallback) {
-    var k = str(v) || fallback || ''
-    if (!k) throw rule('TIPO_OBRIGATORIO', 'Todo avanço tem um tipo: ' + KINDS.join(', ') + '.')
+    var k = str(v) || fallback || 'acao'
+    if (OLD_KINDS[k]) return OLD_KINDS[k]
     if (KINDS.indexOf(k) < 0)
-      throw rule('TIPO_INVALIDO', 'Tipo deve ser um de: ' + KINDS.join(', ') + '.')
+      throw rule('TIPO_INVALIDO', 'Tipo deve ser acao ou compromisso.')
     return k
+  }
+
+  function kindOf(a) {
+    var k = a.getString('kind') || 'acao'
+    return OLD_KINDS[k] || k
+  }
+
+  /** As três situações que a pessoa vê (mais cancelado, que é um fim). */
+  function situacaoDe(st) {
+    if (st === 'feita') return 'feito'
+    if (st === 'cancelada') return 'cancelado'
+    if (st === 'aguardando' || st === 'bloqueada') return 'esperando'
+    return 'aberto'
+  }
+
+  /**
+   * A data única do avanço: "quando" (AAAA-MM-DD) e "hora" (HH:mm). Os nomes
+   * antigos (data_planejada, prazo, hora_planejada) seguem aceitos.
+   * Devolve tem=false quando a entrada não fala de data.
+   */
+  function quandoDe(input) {
+    var out = { tem: false, data: '', temHora: false, hora: '' }
+    var campos = ['quando', 'data_planejada', 'prazo']
+    for (var i = 0; i < campos.length; i++) {
+      if (!has(input, campos[i])) continue
+      out.tem = true
+      out.data = str(input[campos[i]])
+      break
+    }
+    if (out.tem && out.data && !isDate(out.data))
+      throw rule('DATA_INVALIDA', 'quando deve ser AAAA-MM-DD.')
+    if (has(input, 'hora')) {
+      out.temHora = true
+      out.hora = str(input.hora)
+    } else if (has(input, 'hora_planejada')) {
+      out.temHora = true
+      out.hora = str(input.hora_planejada)
+    }
+    if (out.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(out.hora))
+      throw rule('HORA_INVALIDA', 'hora deve ser HH:mm.')
+    return out
+  }
+
+  function fusoDe(app, userId) {
+    var tz = ''
+    try {
+      tz = app.findRecordById('users', userId).getString('timezone')
+    } catch (_) {}
+    return tz || 'America/Sao_Paulo'
+  }
+
+  /** Quanto tempo levou, em minutos inteiros (0 limpa). */
+  function minutosDe(v) {
+    var n = parseInt(v, 10)
+    if (isNaN(n) || n < 0 || n > 24 * 60)
+      throw rule('TEMPO_INVALIDO', 'levou_minutos deve ser um número de minutos entre 0 e 1440.')
+    return n
+  }
+
+  /**
+   * O próximo passo de cada Resultado ativo: o avanço aberto com a data mais
+   * próxima ou, sem data, o mais antigo. Resultado sem avanço aberto entra
+   * com avanco = null, para a pessoa ver que ele está parado.
+   */
+  function candidatosAPrincipal(app, userId, purpose, cache) {
+    var ativos = app.findRecordsByFilter('projects', "user_id = {:u} && status = 'ativo'", 'deadline', 0, 0, {
+      u: userId,
+    })
+    ativos.sort(PORPRAZO)
+    var out = []
+    for (var i = 0; i < ativos.length; i++) {
+      var abertos = app.findRecordsByFilter(
+        'actions',
+        "user_id = {:u} && project_id = {:p} && status = 'pronta'",
+        'created',
+        200,
+        0,
+        { u: userId, p: ativos[i].id },
+      )
+      var melhor = null
+      for (var j = 0; j < abertos.length; j++) {
+        var d = abertos[j].getString('planned_date')
+        if (!melhor) melhor = abertos[j]
+        else {
+          var dm = melhor.getString('planned_date')
+          if (d && (!dm || d < dm)) melhor = abertos[j]
+        }
+      }
+      out.push({
+        resultado_id: ativos[i].id,
+        resultado: ativos[i].getString('title'),
+        prazo: ativos[i].getString('deadline').slice(0, 10) || null,
+        avanco: melhor ? actionView(app, melhor, purpose, cache) : null,
+      })
+    }
+    return out
   }
 
   function checkActiveLimit(app, userId, exceptId) {
@@ -933,7 +1042,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o fio de hoje',
       description:
-        'Mostra o dia: o avanço principal, os compromissos e o que vence hoje, os poucos avanços escolhidos para hoje e, em cobrar_hoje, o que está em Esperando e chegou o dia de cobrar. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
+        'Mostra o dia: o avanço principal, os compromissos de hoje, os avanços com quando = hoje (para_hoje), o que ficou de dias anteriores sem concluir (ficaram_de_antes) e, em cobrar_hoje, o que está em Esperando e chegou o dia de cobrar. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
       schema: { type: 'object', properties: {} },
       run: function (ctx) {
         var app = ctx.app
@@ -941,20 +1050,20 @@ function pegadaRota(e) {
         var purpose = purposeOf(app, ctx.userId)
         var open = app.findRecordsByFilter(
           'actions',
-          "user_id = {:u} && status != 'feita' && status != 'cancelada' && (is_next_step = true || is_today_selected = true || planned_date = {:d} || (deadline != '' && deadline <= {:d}))",
-          '-is_next_step,planned_time,deadline',
+          "user_id = {:u} && status != 'feita' && status != 'cancelada' && planned_date != '' && planned_date <= {:d}",
+          'planned_date,planned_time',
           200,
           0,
           { u: ctx.userId, d: today },
         )
-        var cache = {}
+        var cache = { __hoje: today }
         var out = {
           data: today,
           proposito: purpose,
           principal: null,
           compromissos: [],
-          vencendo: [],
           para_hoje: [],
+          ficaram_de_antes: [],
           cobrar_hoje: [],
         }
         for (var i = 0; i < open.length; i++) {
@@ -962,8 +1071,8 @@ function pegadaRota(e) {
           // Quem está em Esperando só volta ao dia em cobrar_hoje, mais abaixo.
           if (v.status === 'aguardando') continue
           if (v.principal) out.principal = v
-          else if (v.tipo === 'compromisso' && v.data_planejada === today) out.compromissos.push(v)
-          else if (v.prazo && v.prazo <= today && !v.para_hoje) out.vencendo.push(v)
+          else if (v.ficou_de_antes) out.ficaram_de_antes.push(v)
+          else if (v.tipo === 'compromisso') out.compromissos.push(v)
           else out.para_hoje.push(v)
         }
         // Esperas cuja data de cobrar chegou: o que pedir hoje a alguém.
@@ -992,14 +1101,23 @@ function pegadaRota(e) {
           0,
           { u: ctx.userId },
         ).length
+        // Sem principal, o método oferece primeiro o próximo passo de cada
+        // Resultado ativo: é ali que o dia aproxima um resultado.
+        if (!out.principal) out.candidatos_a_principal = candidatosAPrincipal(app, ctx.userId, purpose, cache)
         out.dica = out.principal
           ? ''
-          : 'Nenhum avanço principal escolhido. Pergunta do método: qual avanço mais aproxima um resultado seu hoje?'
+          : 'Nenhum avanço principal escolhido. Pergunta do método: qual avanço mais aproxima um resultado seu hoje? Ofereça primeiro os candidatos_a_principal.'
         if (out.para_hoje.length > 5)
           out.dica =
             'Há ' +
             out.para_hoje.length +
             ' avanços para hoje; o método sugere de 3 a 5, fora os compromissos.'
+        else if (out.ficaram_de_antes.length)
+          out.dica =
+            (out.dica ? out.dica + ' ' : '') +
+            'Ficaram ' +
+            out.ficaram_de_antes.length +
+            ' de dias anteriores: para cada um, hoje, outro dia, Esperando ou sem data.'
         return out
       },
     },
@@ -1086,6 +1204,7 @@ function pegadaRota(e) {
         var openLoose = {}
         // Avanços sem resultado: os que sustentam uma responsabilidade (rotinas
         // e avulsos) e os livres, que não têm ligação nenhuma e são legítimos.
+        var hojeDoMapa = todayFor(app, u)
         var openByResp = {}
         var openByWish = {}
         var openFree = []
@@ -1094,13 +1213,15 @@ function pegadaRota(e) {
           var item = {
             id: oa.id,
             titulo: oa.getString('title'),
-            tipo: oa.getString('kind') || 'acao',
+            tipo: kindOf(oa),
             status: oa.getString('status'),
+            situacao: situacaoDe(oa.getString('status')),
             contexto: oa.getString('context'),
-            hoje: oa.getBool('is_today_selected') || oa.getBool('is_next_step'),
-            principal: oa.getBool('is_next_step'),
+            hoje: oa.getString('planned_date') === hojeDoMapa,
+            principal: oa.getBool('is_next_step') && oa.getString('planned_date') === hojeDoMapa,
             rotina: !!serieAtivaDe(app, oa),
-            prazo: oa.getString('deadline'),
+            quando: oa.getString('planned_date'),
+            hora: oa.getString('planned_time'),
             meu: oa.getString('user_id') === u,
             responsavel: oa.getString('user_id') === u ? null : pessoa(oa.getString('user_id')),
             passado_por:
@@ -1178,7 +1299,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o espelho e o balanço',
       description:
-        'Prepara a revisão: avanços concluídos no período agrupados por resultado (o espelho), divisão entre construir, sustentar e livres (o balanço), resultados ativos parados, estratégias com seus avanços (para testar a aposta) e Esperas abertas. Padrão: últimos 7 dias.',
+        'Prepara a revisão: avanços concluídos no período agrupados por resultado (o espelho, com o que ficou de cada um), divisão entre construir, sustentar e livres (o balanço), o tempo dito ao concluir somado por Vontade, Responsabilidade e Resultado (tempo), resultados ativos parados, estratégias com seus avanços (para testar a aposta) e Esperas abertas. Padrão: últimos 7 dias.',
       schema: {
         type: 'object',
         properties: {
@@ -1208,6 +1329,22 @@ function pegadaRota(e) {
         var balanco = { vontade: 0, responsabilidade: 0, livre: 0 }
         var porResultado = {}
         var porEstrategia = {}
+        // O tempo dito ao concluir ("levou quanto?"), somado pela lógica do método.
+        var tempo = {
+          total_minutos: 0,
+          construir: 0,
+          sustentar: 0,
+          livres: 0,
+          sem_tempo: 0,
+          por_vontade: {},
+          por_responsabilidade: {},
+          por_resultado: {},
+        }
+        var somaTempo = function (mapa, item, min) {
+          if (!item) return
+          if (!mapa[item.id]) mapa[item.id] = { id: item.id, titulo: item.titulo, minutos: 0 }
+          mapa[item.id].minutos += min
+        }
         for (var i = 0; i < done.length; i++) {
           var f = fioOf(app, done[i], purpose, cache)
           balanco[f.apoio]++
@@ -1217,12 +1354,36 @@ function pegadaRota(e) {
             porResultado[k].concluidos.push({
               id: done[i].id,
               titulo: done[i].getString('title'),
-              tipo: done[i].getString('kind') || 'acao',
+              tipo: kindOf(done[i]),
+              o_que_ficou: done[i].getString('trail') || '',
+              levou_minutos: done[i].getInt('spent_minutes') || 0,
             })
           }
           if (f.estrategia)
             porEstrategia[f.estrategia.id] = (porEstrategia[f.estrategia.id] || 0) + 1
+          var min = done[i].getInt('spent_minutes') || 0
+          if (!min) {
+            tempo.sem_tempo++
+            continue
+          }
+          tempo.total_minutos += min
+          tempo[f.apoio === 'vontade' ? 'construir' : f.apoio === 'responsabilidade' ? 'sustentar' : 'livres'] += min
+          somaTempo(tempo.por_resultado, f.resultado, min)
+          somaTempo(tempo.por_vontade, f.vontade, min)
+          somaTempo(tempo.por_responsabilidade, f.responsabilidade, min)
         }
+        var emLista = function (mapa) {
+          return Object.keys(mapa)
+            .map(function (k) {
+              return mapa[k]
+            })
+            .sort(function (a, b) {
+              return b.minutos - a.minutos
+            })
+        }
+        tempo.por_resultado = emLista(tempo.por_resultado)
+        tempo.por_vontade = emLista(tempo.por_vontade)
+        tempo.por_responsabilidade = emLista(tempo.por_responsabilidade)
         var actives = app.findRecordsByFilter(
           'projects',
           "user_id = {:u} && status = 'ativo'",
@@ -1254,7 +1415,7 @@ function pegadaRota(e) {
         } catch (_) {}
         var esperas = app.findRecordsByFilter(
           'actions',
-          "user_id = {:u} && status != 'feita' && status != 'cancelada' && (kind = 'espera' || status = 'aguardando')",
+          "user_id = {:u} && status = 'aguardando'",
           'created',
           0,
           0,
@@ -1302,6 +1463,7 @@ function pegadaRota(e) {
           proposito: purpose,
           resultados_ativos: ativos,
           concluidos: done.length,
+          tempo: tempo,
           espelho: Object.keys(porResultado).map(function (k) {
             return porResultado[k]
           }),
@@ -1411,7 +1573,7 @@ function pegadaRota(e) {
           tipo: { type: 'string', enum: KINDS },
           situacao: {
             type: 'string',
-            enum: ['abertos', 'feitos', 'todos'],
+            enum: ['abertos', 'esperando', 'feitos', 'todos'],
             description: 'padrão: abertos',
           },
           sem_fio: { type: 'boolean' },
@@ -1436,6 +1598,7 @@ function pegadaRota(e) {
         }
         var sit = str(input.situacao) || 'abertos'
         if (sit === 'abertos') f.push("status != 'feita' && status != 'cancelada'")
+        if (sit === 'esperando') f.push("status = 'aguardando'")
         if (sit === 'feitos') f.push("status = 'feita'")
         if (str(input.resultado_id)) {
           f.push('project_id = {:p}')
@@ -1454,14 +1617,13 @@ function pegadaRota(e) {
           p.w = str(input.vontade_id)
         }
         if (str(input.tipo)) {
-          f.push(str(input.tipo) === 'acao' ? "(kind = 'acao' || kind = '')" : 'kind = {:k}')
-          p.k = str(input.tipo)
+          f.push(resolveKind(input.tipo, '') === 'compromisso' ? "kind = 'compromisso'" : "kind != 'compromisso'")
         }
         if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = '' && wish_id = ''")
         var list = ctx.app.findRecordsByFilter(
           'actions',
           f.join(' && '),
-          '-is_next_step,-is_today_selected,-created',
+          '-created',
           Math.min(200, parseInt(input.limite, 10) || 100),
           0,
           p,
@@ -1700,13 +1862,13 @@ function pegadaRota(e) {
       write: true,
       title: 'Criar avanço',
       description:
-        'Cria um avanço de um dos seis tipos (acao, compromisso, estudo, reflexao, ideia, espera). Ligue-o a uma estratégia, a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. Espera exige "aguardando" (de quem ou o quê) e aceita cobrar_em (quando cobrar).',
+        'Cria um avanço. Tipo: acao (padrão) ou compromisso (tem dia e hora marcados com alguém). Ligue-o a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. O avanço tem uma data só: quando (o dia em que a pessoa pretende fazer), com hora opcional. Sem quando ele fica guardado para Depois. Para nascer em Esperando, informe aguardando (de quem ou do quê) e, se souber, cobrar_em.',
       schema: {
         type: 'object',
-        required: ['titulo', 'tipo'],
+        required: ['titulo'],
         properties: {
           titulo: { type: 'string', minLength: 1, maxLength: 300 },
-          tipo: { type: 'string', enum: KINDS },
+          tipo: { type: 'string', enum: KINDS, description: 'padrão: acao' },
           resultado_id: S_ID,
           estrategia_id: S_ID,
           responsabilidade_id: {
@@ -1718,13 +1880,12 @@ function pegadaRota(e) {
             description: 'só para avanço sem resultado: a Vontade que ele ajuda a construir',
           },
           contexto: S_CTX,
-          descricao: { type: 'string', maxLength: 5000 },
-          prazo: S_DATE,
-          data_planejada: S_DATE,
-          hora_planejada: { type: 'string', description: 'HH:mm' },
-          aguardando: { type: 'string', description: 'para Espera: de quem ou do quê' },
-          cobrar_em: { type: 'string', description: 'para Espera: quando cobrar (AAAA-MM-DD)' },
-          para_hoje: { type: 'boolean' },
+          nota: { type: 'string', maxLength: 5000, description: 'o que é preciso saber antes de agir' },
+          quando: { type: 'string', description: 'o dia de fazer: AAAA-MM-DD' },
+          hora: { type: 'string', description: 'HH:mm (só com quando)' },
+          aguardando: { type: 'string', description: 'nasce em Esperando: de quem ou do quê' },
+          cobrar_em: { type: 'string', description: 'em Esperando: quando cobrar (AAAA-MM-DD)' },
+          para_hoje: { type: 'boolean', description: 'o mesmo que quando = hoje' },
           principal: { type: 'boolean', description: 'torna este o avanço principal do dia' },
           responsavel_id: {
             type: 'string',
@@ -1747,52 +1908,48 @@ function pegadaRota(e) {
           input.principal = false
           input.para_hoje = false
         }
-        if (kind === 'espera' && !str(input.aguardando))
+        // Tipo antigo 'espera', ou "aguardando" informado: nasce em Esperando.
+        var esperando = str(input.tipo) === 'espera' || !!str(input.aguardando)
+        if (esperando && !str(input.aguardando))
           throw rule(
             'ESPERA_SEM_QUEM',
-            'Uma Espera precisa dizer de quem ou do quê você está aguardando (campo aguardando).',
+            'Para nascer em Esperando, diga de quem ou do quê você está aguardando (campo aguardando).',
           )
-        if (str(input.prazo) && !isDate(str(input.prazo)))
-          throw rule('DATA_INVALIDA', 'prazo deve ser AAAA-MM-DD.')
-        var plannedDate = str(input.data_planejada)
-        if (plannedDate && !isDate(plannedDate))
-          throw rule('DATA_INVALIDA', 'data_planejada deve ser AAAA-MM-DD.')
-        if (kind !== 'espera' && str(input.cobrar_em))
-          throw rule('COBRAR_SEM_ESPERA', 'cobrar_em só vale para um avanço do tipo espera.')
+        var q = quandoDe(input)
+        var hojeDaPessoa = todayFor(ctx.app, ctx.userId)
+        var plannedDate = q.data
+        if (!plannedDate && (input.para_hoje === true || input.principal === true)) plannedDate = hojeDaPessoa
+        if (input.principal === true && plannedDate !== hojeDaPessoa)
+          throw rule('PRINCIPAL_E_DE_HOJE', 'O avanço principal é o de hoje: use quando = hoje, ou deixe quando vazio.')
+        if (!esperando && str(input.cobrar_em))
+          throw rule('COBRAR_SEM_ESPERA', 'cobrar_em só vale para um avanço em Esperando (informe aguardando).')
         var datas = ai.datasDaEspera(
           { waiting_since: '', follow_up_on: '' },
-          kind === 'espera',
+          esperando,
           has(input, 'cobrar_em') ? str(input.cobrar_em) : undefined,
-          todayFor(ctx.app, ctx.userId),
+          hojeDaPessoa,
         )
         if (!datas.ok) throw rule(datas.codigo, datas.mensagem)
-        var tz = ''
-        if (plannedDate) {
-          try {
-            tz = ctx.app.findRecordById('users', ctx.userId).getString('timezone')
-          } catch (_) {}
-          tz = tz || 'America/Sao_Paulo'
-        }
+        var tz = plannedDate ? fusoDe(ctx.app, ctx.userId) : ''
+        if (esperando) input.principal = false
         if (input.principal === true) clearMain(ctx, '')
         var rec = ctx.create('actions', {
           title: title,
           kind: kind,
           context: links.context,
-          status: kind === 'espera' ? 'aguardando' : 'pronta',
+          status: esperando ? 'aguardando' : 'pronta',
           project_id: links.project_id,
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
           wish_id: links.wish_id || undefined,
-          description: str(input.descricao) || undefined,
-          deadline: str(input.prazo) || undefined,
+          description: str(input.nota) || str(input.descricao) || undefined,
           planned_date: plannedDate || undefined,
-          planned_time: plannedDate ? str(input.hora_planejada) || undefined : undefined,
+          planned_time: plannedDate ? q.hora || undefined : undefined,
           planned_timezone: plannedDate ? tz : undefined,
           waiting_for: str(input.aguardando) || undefined,
           waiting_since: datas.valor.waiting_since || undefined,
           follow_up_on: datas.valor.follow_up_on || undefined,
           is_next_step: input.principal === true,
-          is_today_selected: input.principal === true || input.para_hoje === true,
           user_id: paraOutro || undefined,
           delegated_by: paraOutro ? ctx.userId : undefined,
           delegated_at: paraOutro ? new DateTime().string() : undefined,
@@ -1809,6 +1966,8 @@ function pegadaRota(e) {
         return {
           resumo: 'Criou ' + KIND_LABEL[kind] + ' ' + label(rec) + (paraOutro ? ' para ' + nomeDe(ctx.app, paraOutro) : ''),
           avanco_id: rec.id,
+          tipo: kind,
+          quando: rec.getString('planned_date') || null,
           fio: fio,
           aviso: fio.sem_fio
             ? 'Avanço livre: ainda sem porquê. Ligue a um resultado quando fizer sentido.'
@@ -1822,7 +1981,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Editar avanço',
       description:
-        'Muda título, tipo, descrição, prazo, data planejada, "aguardando" ou cobrar_em (Espera) de um avanço. Para mudar a ligação use ligar_avanco.',
+        'Muda título, tipo, nota, quando e hora, "aguardando" e cobrar_em (em Esperando), o que ficou (rastro) ou quanto tempo levou. quando vazio tira a data: o avanço fica guardado para Depois. Para mudar a ligação use ligar_avanco.',
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -1830,12 +1989,13 @@ function pegadaRota(e) {
           avanco_id: S_ID,
           titulo: { type: 'string', maxLength: 300 },
           tipo: { type: 'string', enum: KINDS },
-          descricao: { type: 'string', maxLength: 5000 },
-          prazo: { type: 'string', description: "AAAA-MM-DD ou '' para limpar" },
-          data_planejada: { type: 'string', description: "AAAA-MM-DD ou '' para limpar" },
-          hora_planejada: { type: 'string', description: "HH:mm ou ''" },
+          nota: { type: 'string', maxLength: 5000 },
+          quando: { type: 'string', description: "AAAA-MM-DD ou '' para tirar a data (Depois)" },
+          hora: { type: 'string', description: "HH:mm ou ''" },
           aguardando: { type: 'string' },
-          cobrar_em: { type: 'string', description: "para Espera: AAAA-MM-DD, ou '' para limpar" },
+          cobrar_em: { type: 'string', description: "em Esperando: AAAA-MM-DD, ou '' para limpar" },
+          o_que_ficou: { type: 'string', maxLength: 3000, description: 'o rastro: o que ficou deste avanço' },
+          levou_minutos: { type: 'integer', minimum: 0, maximum: 1440, description: 'quanto tempo levou (0 limpa)' },
         },
       },
       run: function (ctx, input) {
@@ -1846,37 +2006,30 @@ function pegadaRota(e) {
           patch.title = str(input.titulo)
         }
         if (has(input, 'tipo')) patch.kind = resolveKind(input.tipo, '')
-        if (has(input, 'descricao')) patch.description = str(input.descricao)
-        if (has(input, 'prazo')) {
-          if (str(input.prazo) && !isDate(str(input.prazo)))
-            throw rule('DATA_INVALIDA', 'prazo deve ser AAAA-MM-DD.')
-          patch.deadline = str(input.prazo)
-        }
-        if (has(input, 'data_planejada')) {
-          var d = str(input.data_planejada)
-          if (d && !isDate(d)) throw rule('DATA_INVALIDA', 'data_planejada deve ser AAAA-MM-DD.')
-          patch.planned_date = d
-          if (!d) {
+        if (has(input, 'nota')) patch.description = str(input.nota)
+        else if (has(input, 'descricao')) patch.description = str(input.descricao)
+        if (has(input, 'o_que_ficou')) patch.trail = str(input.o_que_ficou)
+        if (has(input, 'levou_minutos')) patch.spent_minutes = minutosDe(input.levou_minutos)
+        var q = quandoDe(input)
+        if (q.tem) {
+          patch.planned_date = q.data
+          if (!q.data) {
             patch.planned_time = ''
             patch.planned_timezone = ''
-          } else if (!a.getString('planned_timezone')) {
-            var tz = ''
-            try {
-              tz = ctx.app.findRecordById('users', ctx.userId).getString('timezone')
-            } catch (_) {}
-            patch.planned_timezone = tz || 'America/Sao_Paulo'
+            patch.is_next_step = false
+          } else {
+            if (!a.getString('planned_timezone')) patch.planned_timezone = fusoDe(ctx.app, ctx.userId)
+            // O principal é sempre de hoje: mudar o dia tira o avanço do lugar de principal.
+            if (q.data !== todayFor(ctx.app, ctx.userId)) patch.is_next_step = false
           }
         }
-        if (has(input, 'hora_planejada')) patch.planned_time = str(input.hora_planejada)
+        if (q.temHora && (q.tem ? q.data : a.getString('planned_date'))) patch.planned_time = q.hora
         if (has(input, 'aguardando')) patch.waiting_for = str(input.aguardando)
-        var kind = patch.kind || a.getString('kind') || 'acao'
-        var waiting = has(patch, 'waiting_for') ? patch.waiting_for : a.getString('waiting_for')
-        if (kind === 'espera' && !waiting)
-          throw rule(
-            'ESPERA_SEM_QUEM',
-            'Uma Espera precisa dizer de quem ou do quê você está aguardando.',
-          )
-        if (kind === 'espera' && a.getString('status') === 'pronta') patch.status = 'aguardando'
+        if (str(input.tipo) === 'espera' && a.getString('status') === 'pronta') {
+          if (!(has(patch, 'waiting_for') ? patch.waiting_for : a.getString('waiting_for')))
+            throw rule('ESPERA_SEM_QUEM', 'Diga de quem ou do quê você está aguardando (campo aguardando).')
+          patch.status = 'aguardando'
+        }
         var esperando = (patch.status || a.getString('status')) === 'aguardando'
         if (!esperando && str(input.cobrar_em))
           throw rule('COBRAR_SEM_ESPERA', 'cobrar_em só vale para um avanço em espera.')
@@ -2029,7 +2182,7 @@ function pegadaRota(e) {
           resumo: 'O avanço ' + label(a) + ' agora se repete ' + ritmo,
           avanco_id: a.id,
           repete: { serie_id: serie.id, ritmo: ritmo, regra: regra.repeat },
-          data_planejada: data,
+          quando: data,
         }
       },
     },
@@ -2039,48 +2192,26 @@ function pegadaRota(e) {
       write: true,
       title: 'Concluir avanço',
       description:
-        'Marca um avanço como concluído. Regra do rastro: Estudo exige a conclusão anotada, Reflexão exige a decisão registrada e Ideia exige o destino (virou outro avanço ou foi descartada), no campo rastro.',
+        'Marca um avanço como concluído. Dois campos opcionais guardam o caminho: o_que_ficou (o rastro: o que a pessoa aprendeu, decidiu ou quer tentar depois; sobe para o Rastro do Resultado) e levou_minutos (quanto tempo levou; a Revisão soma por Vontade, Responsabilidade e Resultado). Pergunte "o que ficou?" quando o avanço for de aprender, decidir ou testar; não insista.',
       schema: {
         type: 'object',
         required: ['avanco_id'],
-        properties: { avanco_id: S_ID, rastro: { type: 'string', maxLength: 3000 } },
+        properties: {
+          avanco_id: S_ID,
+          o_que_ficou: { type: 'string', maxLength: 3000 },
+          levou_minutos: { type: 'integer', minimum: 0, maximum: 1440 },
+        },
       },
       run: function (ctx, input) {
         var a = findOwned(ctx.app, 'actions', str(input.avanco_id), ctx.userId, 'Avanço')
         if (a.getString('status') === 'feita')
           throw rule('JA_CONCLUIDO', 'Este avanço já está concluído.')
-        var kind = a.getString('kind') || 'acao'
-        var trail = str(input.rastro) || a.getString('trail')
-        if (TRAIL_KINDS.indexOf(kind) >= 0 && !trail) {
-          var what = {
-            estudo: 'a conclusão do estudo',
-            reflexao: 'a decisão tomada',
-            ideia: 'o destino da ideia (virou outro avanço ou foi descartada)',
-          }[kind]
-          throw rule(
-            'REGRA_DO_RASTRO',
-            KIND_LABEL[kind] + ' só se conclui deixando rastro: informe ' + what + ' em rastro.',
-          )
-        }
-        ctx.update(a, { status: 'feita', trail: trail || undefined, is_next_step: false })
-        // A conclusão de um Estudo ou de uma Reflexão vira uma nota presa ao
-        // resultado: o que a pessoa aprendeu ou decidiu não se perde.
+        var kind = kindOf(a)
+        var trail = str(input.o_que_ficou) || str(input.rastro) || a.getString('trail')
+        var feito = { status: 'feita', trail: trail || undefined, is_next_step: false }
+        if (has(input, 'levou_minutos')) feito.spent_minutes = minutosDe(input.levou_minutos)
+        ctx.update(a, feito)
         var projId = a.getString('project_id')
-        if ((kind === 'estudo' || kind === 'reflexao') && trail && projId) {
-          try {
-            ctx.create('references', {
-              element_type: 'resultado',
-              element_id: projId,
-              kind: 'nota',
-              title: (kind === 'estudo' ? 'Conclusão do estudo: ' : 'Decisão da reflexão: ') + a.getString('title'),
-              body: trail,
-              source_action_id: a.id,
-              status: 'ativa',
-            })
-          } catch (_) {
-            // Sem a coleção (servidor ainda não migrado), a conclusão segue valendo.
-          }
-        }
         var passou = a.getString('delegated_by')
         if (passou && passou !== ctx.userId) {
           var quemFez = nomeDe(ctx.app, ctx.userId)
@@ -2094,9 +2225,10 @@ function pegadaRota(e) {
         return {
           resumo:
             'Concluiu ' + KIND_LABEL[kind] + ' ' + label(a) +
-            (proxima ? '. A próxima vez ficou para ' + dataCurta(proxima.data_planejada) : ''),
+            (proxima ? '. A próxima vez ficou para ' + dataCurta(proxima.quando) : ''),
           avanco_id: a.id,
           proxima: proxima,
+          dica: trail ? '' : 'Se ficou algo deste avanço (aprendizado, decisão, ideia), grave com editar_avanco em o_que_ficou.',
         }
       },
     },
@@ -2211,7 +2343,7 @@ function pegadaRota(e) {
         var st = a.getString('status')
         if (st !== 'feita' && st !== 'cancelada')
           throw rule('JA_ABERTO', 'Este avanço já está aberto.')
-        ctx.update(a, { status: a.getString('kind') === 'espera' ? 'aguardando' : 'pronta' })
+        ctx.update(a, { status: 'pronta' })
         return { resumo: 'Reabriu o avanço ' + label(a), avanco_id: a.id }
       },
     },
@@ -2233,14 +2365,13 @@ function pegadaRota(e) {
         ctx.update(a, {
           status: 'cancelada',
           is_next_step: false,
-          is_today_selected: false,
           trail: str(input.motivo) || undefined,
         })
         // Numa rotina, cancelar é pular esta vez: a próxima nasce do mesmo jeito.
         var proxima = criarProximaVez(ctx, a)
         return {
           resumo: proxima
-            ? 'Pulou esta vez de ' + label(a) + '. A próxima ficou para ' + dataCurta(proxima.data_planejada)
+            ? 'Pulou esta vez de ' + label(a) + '. A próxima ficou para ' + dataCurta(proxima.quando)
             : 'Cancelou o avanço ' + label(a),
           avanco_id: a.id,
           proxima: proxima,
@@ -2253,34 +2384,42 @@ function pegadaRota(e) {
       write: true,
       title: 'Mudar a situação de um avanço',
       description:
-        "Marca um avanço aberto como 'pronta', 'em_andamento', 'aguardando' ou 'bloqueada' (com motivo). Em 'aguardando', diga de quem (motivo) e, se souber, quando cobrar (cobrar_em). Para concluir use concluir_avanco; para cancelar, cancelar_avanco.",
+        "Muda a situação de um avanço aberto: 'aberto' ou 'esperando'. Em 'esperando', diga de quem ou do quê (aguardando) e, se souber, quando cobrar (cobrar_em). 'depois' deixa o avanço aberto e sem data. Para concluir use concluir_avanco; para cancelar, cancelar_avanco.",
       schema: {
         type: 'object',
         required: ['avanco_id', 'situacao'],
         properties: {
           avanco_id: S_ID,
-          situacao: { type: 'string', enum: ['pronta', 'em_andamento', 'aguardando', 'bloqueada'] },
-          motivo: { type: 'string', maxLength: 1000 },
-          cobrar_em: { type: 'string', description: "em 'aguardando': quando cobrar (AAAA-MM-DD)" },
+          situacao: { type: 'string', enum: ['aberto', 'esperando', 'depois'] },
+          aguardando: { type: 'string', maxLength: 1000, description: "em 'esperando': de quem ou do quê" },
+          motivo: { type: 'string', maxLength: 1000, description: 'nome antigo de aguardando' },
+          cobrar_em: { type: 'string', description: "em 'esperando': quando cobrar (AAAA-MM-DD)" },
         },
       },
       run: function (ctx, input) {
         var a = findOwned(ctx.app, 'actions', str(input.avanco_id), ctx.userId, 'Avanço')
-        var to = str(input.situacao)
-        if (['pronta', 'em_andamento', 'aguardando', 'bloqueada'].indexOf(to) < 0)
-          throw rule(
-            'SITUACAO_INVALIDA',
-            'situacao deve ser pronta, em_andamento, aguardando ou bloqueada.',
-          )
+        var pedido = str(input.situacao)
+        // Nomes antigos seguem aceitos.
+        var to = { aberto: 'pronta', pronta: 'pronta', em_andamento: 'pronta', depois: 'pronta', esperando: 'aguardando', aguardando: 'aguardando', bloqueada: 'aguardando' }[pedido]
+        if (!to) throw rule('SITUACAO_INVALIDA', 'situacao deve ser aberto, esperando ou depois.')
+        var stAtual = a.getString('status')
+        if (stAtual === 'feita' || stAtual === 'cancelada')
+          throw rule('AVANCO_FECHADO', 'Este avanço está encerrado. Use reabrir_avanco primeiro.')
         var patch = { status: to }
-        if (to === 'aguardando' || to === 'bloqueada') {
-          var why = str(input.motivo) || a.getString('waiting_for')
-          if (to === 'aguardando' && !why)
-            throw rule('ESPERA_SEM_QUEM', 'Diga de quem ou do quê você está aguardando (motivo).')
+        if (pedido === 'depois') {
+          patch.planned_date = ''
+          patch.planned_time = ''
+          patch.planned_timezone = ''
+          patch.is_next_step = false
+        }
+        if (to === 'aguardando') {
+          var why = str(input.motivo) || str(input.aguardando) || a.getString('waiting_for')
+          if (!why)
+            throw rule('ESPERA_SEM_QUEM', 'Diga de quem ou do quê você está esperando (aguardando).')
           patch.waiting_for = why
         }
         if (to !== 'aguardando' && str(input.cobrar_em))
-          throw rule('COBRAR_SEM_ESPERA', "cobrar_em só vale para a situação 'aguardando'.")
+          throw rule('COBRAR_SEM_ESPERA', "cobrar_em só vale para a situação 'esperando'.")
         var datas = ai.datasDaEspera(
           { waiting_since: a.getString('waiting_since'), follow_up_on: a.getString('follow_up_on') },
           to === 'aguardando',
@@ -2293,7 +2432,6 @@ function pegadaRota(e) {
         var cobrar = patch.follow_up_on
         if (to === 'aguardando') {
           // Quem espera não está fazendo: sai do Hoje até o dia de cobrar.
-          patch.is_today_selected = false
           patch.is_next_step = false
         }
         ctx.update(a, patch)
@@ -2302,7 +2440,7 @@ function pegadaRota(e) {
             'Avanço ' +
             label(a) +
             ' → ' +
-            to +
+            (pedido === 'depois' ? 'Depois' : to === 'aguardando' ? 'Esperando' : 'aberto') +
             (cobrar ? ', cobrar em ' + cobrar.slice(8, 10) + '/' + cobrar.slice(5, 7) : ''),
           avanco_id: a.id,
         }
@@ -2337,7 +2475,17 @@ function pegadaRota(e) {
         var st = a.getString('status')
         if (st === 'feita' || st === 'cancelada')
           throw rule('AVANCO_FECHADO', 'Só um avanço aberto pode ser o principal.')
-        ctx.update(a, { is_next_step: true, is_today_selected: true })
+        if (st === 'aguardando')
+          throw rule('AVANCO_ESPERANDO', 'Um avanço em Esperando não pode ser o principal. Mude a situação para aberto primeiro.')
+        // O principal é o de hoje: o avanço passa a ter quando = hoje.
+        var patchP = { is_next_step: true }
+        var hojeP = todayFor(ctx.app, ctx.userId)
+        if (a.getString('planned_date') !== hojeP) {
+          patchP.planned_date = hojeP
+          patchP.planned_time = ''
+          if (!a.getString('planned_timezone')) patchP.planned_timezone = fusoDe(ctx.app, ctx.userId)
+        }
+        ctx.update(a, patchP)
         return {
           resumo: 'Definiu ' + label(a) + ' como avanço principal',
           avanco_id: a.id,
@@ -2351,7 +2499,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Escolher para hoje',
       description:
-        'Coloca ou tira um avanço da lista de hoje. O método sugere de 3 a 5 por dia, fora os compromissos.',
+        'Coloca um avanço em hoje (quando = hoje) ou tira (fica sem data, guardado para Depois). Para outro dia use editar_avanco com quando. O método sugere de 3 a 5 por dia, fora os compromissos.',
       schema: {
         type: 'object',
         required: ['avanco_id', 'hoje'],
@@ -2360,8 +2508,25 @@ function pegadaRota(e) {
       run: function (ctx, input) {
         var a = findOwned(ctx.app, 'actions', str(input.avanco_id), ctx.userId, 'Avanço')
         var on = input.hoje === true
-        var patch = { is_today_selected: on }
-        if (!on) patch.is_next_step = false
+        var hojeE = todayFor(ctx.app, ctx.userId)
+        var patch = {}
+        if (on) {
+          var stE = a.getString('status')
+          if (stE === 'feita' || stE === 'cancelada')
+            throw rule('AVANCO_FECHADO', 'Só um avanço aberto entra em hoje.')
+          if (a.getString('planned_date') !== hojeE) {
+            patch.planned_date = hojeE
+            patch.planned_time = ''
+            if (!a.getString('planned_timezone')) patch.planned_timezone = fusoDe(ctx.app, ctx.userId)
+          }
+        } else {
+          patch.is_next_step = false
+          if (a.getString('planned_date') === hojeE) {
+            patch.planned_date = ''
+            patch.planned_time = ''
+            patch.planned_timezone = ''
+          }
+        }
         ctx.update(a, patch)
         return {
           resumo: (on ? 'Escolheu para hoje ' : 'Tirou de hoje ') + label(a),
@@ -3079,7 +3244,6 @@ function pegadaRota(e) {
         }
         if (c === 'actions') {
           row.is_next_step = false
-          row.is_today_selected = false
         }
         ctx.app.db().insert(c, row).execute()
         ctx.changes.push({ c: c, id: row.id, k: 'restore', before: {}, after: {} })
@@ -3537,7 +3701,6 @@ function pegadaRota(e) {
       a.set('delegated_by', para === ctx.userId ? '' : ctx.userId)
       a.set('delegated_at', new DateTime())
       a.set('is_next_step', false)
-      a.set('is_today_selected', false)
       ctx.app.save(a)
       var eu = nomeDe(ctx.app, ctx.userId)
       var extra = { ator: eu, projeto: r.id, avanco: a.id }
@@ -3587,7 +3750,6 @@ function pegadaRota(e) {
       a.set('delegated_by', '')
       a.set('delegated_at', new DateTime())
       a.set('is_next_step', false)
-      a.set('is_today_selected', false)
       ctx.app.save(a)
       var eu = nomeDe(ctx.app, ctx.userId)
       var motivo = str(input.motivo)
@@ -3617,6 +3779,7 @@ function pegadaRota(e) {
       if (!a || (!meu && !(r && participa(r, ctx.userId))))
         throw new NotFoundError('Avanço não encontrado(a): ' + str(input.avanco_id))
       var v = actionView(app, a, purposeOf(app, ctx.userId), {}, ctx.userId)
+      v.nota = a.getString('description')
       var junto = !!r && compartilhado(r) && participa(r, ctx.userId)
       var aberto = a.getString('status') !== 'feita' && a.getString('status') !== 'cancelada'
       v.meu = meu
@@ -3635,6 +3798,158 @@ function pegadaRota(e) {
           })
         : []
       return v
+    },
+  }
+
+  // ======================= RASTRO =======================
+  // O caderno do caminho: o que ficou de cada avanço concluído e as anotações
+  // soltas (ideias, reflexões, aprendizados) presas a um Resultado, a uma
+  // Vontade ou a uma Responsabilidade. Quem está em cima soma o que vem de baixo.
+
+  /** Onde a anotação mora, a partir da entrada. Exatamente um dos três. */
+  function lugarDoRastro(ctx, input) {
+    var ids = [str(input.resultado_id), str(input.vontade_id), str(input.responsabilidade_id)]
+    var quantos = ids.filter(function (x) {
+      return !!x
+    }).length
+    if (quantos !== 1)
+      throw rule('LUGAR_OBRIGATORIO', 'Informe um só: resultado_id, vontade_id ou responsabilidade_id.')
+    if (ids[0]) return { tipo: 'resultado', rec: findResultado(ctx.app, ids[0], ctx.userId) }
+    if (ids[1]) return { tipo: 'vontade', rec: findOwned(ctx.app, 'wishes', ids[1], ctx.userId, 'Vontade') }
+    return { tipo: 'responsabilidade', rec: findOwned(ctx.app, 'responsibilities', ids[2], ctx.userId, 'Responsabilidade') }
+  }
+
+  function rastroDe(app, userId, lugar) {
+    var entradas = []
+    var doAvanco = function (a, resultado) {
+      var texto = a.getString('trail')
+      if (!texto || a.getString('status') !== 'feita') return
+      entradas.push({
+        id: a.id,
+        origem: 'avanco',
+        quando: String(a.get('completed_at') || a.get('updated') || '').slice(0, 10),
+        texto: texto,
+        avanco: { id: a.id, numero: a.getInt('sequence_number') || null, titulo: a.getString('title') },
+        resultado: resultado,
+        de: a.getString('user_id') === userId ? null : nomeDe(app, a.getString('user_id')),
+        levou_minutos: a.getInt('spent_minutes') || 0,
+      })
+    }
+    var daNota = function (n, resultado) {
+      var aid = n.getString('action_id')
+      var a = aid ? safeFind(app, 'actions', aid) : null
+      entradas.push({
+        id: n.id,
+        origem: 'anotacao',
+        quando: n.getString('date') || String(n.get('created') || '').slice(0, 10),
+        texto: n.getString('text'),
+        avanco: a ? { id: a.id, numero: a.getInt('sequence_number') || null, titulo: a.getString('title') } : null,
+        resultado: resultado,
+        de: n.getString('user_id') === userId ? null : nomeDe(app, n.getString('user_id')),
+        levou_minutos: 0,
+      })
+    }
+    var doResultado = function (r, comNome) {
+      var rv = comNome ? { id: r.id, titulo: r.getString('title') } : null
+      var acts = todos(app, 'actions', "project_id = {:p} && trail != '' && status = 'feita'", { p: r.id })
+      for (var i = 0; i < acts.length; i++) doAvanco(acts[i], rv)
+      var notas = todos(app, 'progress_logs', 'project_id = {:p}', { p: r.id })
+      for (var j = 0; j < notas.length; j++) daNota(notas[j], rv)
+    }
+    if (lugar.tipo === 'resultado') doResultado(lugar.rec, false)
+    else {
+      var campo = lugar.tipo === 'vontade' ? 'wish_id' : 'responsibility_id'
+      var p = { u: userId, id: lugar.rec.id }
+      var resultados = todos(app, 'projects', 'user_id = {:u} && ' + campo + ' = {:id}', p)
+      for (var r = 0; r < resultados.length; r++) doResultado(resultados[r], true)
+      var diretos = todos(app, 'actions', 'user_id = {:u} && ' + campo + " = {:id} && project_id = '' && trail != '' && status = 'feita'", p)
+      for (var d = 0; d < diretos.length; d++) doAvanco(diretos[d], null)
+      var soltas = todos(app, 'progress_logs', 'user_id = {:u} && ' + campo + ' = {:id}', p)
+      for (var n = 0; n < soltas.length; n++) daNota(soltas[n], null)
+    }
+    entradas.sort(function (a, b) {
+      return a.quando < b.quando ? 1 : a.quando > b.quando ? -1 : 0
+    })
+    return entradas
+  }
+
+  OPS.ver_rastro = {
+    scope: 'ler',
+    title: 'Ver o rastro',
+    description:
+      'Devolve o caderno do caminho de um Resultado, de uma Vontade ou de uma Responsabilidade, do mais recente para o mais antigo: o que ficou de cada avanço concluído (origem avanco) e as anotações soltas (origem anotacao). Leia antes de propor o próximo passo: o que a pessoa aprendeu, o que não funcionou e o que ela quis tentar estão aqui. Use "busca" para achar um assunto.',
+    schema: {
+      type: 'object',
+      properties: {
+        resultado_id: S_ID,
+        vontade_id: S_ID,
+        responsabilidade_id: S_ID,
+        busca: { type: 'string', description: 'só as entradas que contêm este texto' },
+        limite: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+    },
+    run: function (ctx, input) {
+      var lugar = lugarDoRastro(ctx, input)
+      var entradas = rastroDe(ctx.app, ctx.userId, lugar)
+      var busca = semAcento(input.busca)
+      if (busca)
+        entradas = entradas.filter(function (e) {
+          return semAcento(e.texto + ' ' + (e.avanco ? e.avanco.titulo : '')).indexOf(busca) >= 0
+        })
+      var total = entradas.length
+      var limite = Math.min(200, parseInt(input.limite, 10) || 50)
+      return {
+        de: { tipo: lugar.tipo, id: lugar.rec.id, titulo: lugar.rec.getString('title') },
+        total: total,
+        rastro: entradas.slice(0, limite),
+      }
+    },
+  }
+
+  OPS.anotar = {
+    scope: 'avancos',
+    write: true,
+    title: 'Anotar no rastro',
+    description:
+      'Guarda uma ideia, uma reflexão ou um aprendizado no rastro de um Resultado, de uma Vontade ou de uma Responsabilidade, sem criar avanço. Use quando a pessoa disser "anota no X que..." ou quando surgir algo que ajuda a chegar lá e ainda não é um passo. O que é para fazer vira avanço; o que é para lembrar no caminho vem para cá.',
+    schema: {
+      type: 'object',
+      required: ['texto'],
+      properties: {
+        texto: { type: 'string', minLength: 1, maxLength: 3000 },
+        resultado_id: S_ID,
+        vontade_id: S_ID,
+        responsabilidade_id: S_ID,
+      },
+    },
+    run: function (ctx, input) {
+      var texto = str(input.texto)
+      if (!texto) throw rule('TEXTO_OBRIGATORIO', 'A anotação precisa de um texto.')
+      var lugar = lugarDoRastro(ctx, input)
+      var dados = { text: texto.slice(0, 3000), log_type: 'anotacao', date: todayFor(ctx.app, ctx.userId) }
+      if (lugar.tipo === 'resultado') dados.project_id = lugar.rec.id
+      else if (lugar.tipo === 'vontade') dados.wish_id = lugar.rec.id
+      else dados.responsibility_id = lugar.rec.id
+      var n = ctx.create('progress_logs', dados)
+      return {
+        resumo: 'Anotou no rastro de "' + lugar.rec.getString('title') + '"',
+        anotacao_id: n.id,
+      }
+    },
+  }
+
+  OPS.remover_anotacao = {
+    scope: 'avancos',
+    write: true,
+    title: 'Remover anotação do rastro',
+    description: 'Apaga uma anotação solta do rastro (só as que a própria pessoa escreveu). O que ficou de um avanço se muda em editar_avanco.',
+    schema: { type: 'object', required: ['anotacao_id'], properties: { anotacao_id: S_ID } },
+    run: function (ctx, input) {
+      var n = safeFind(ctx.app, 'progress_logs', str(input.anotacao_id))
+      if (!n || n.getString('user_id') !== ctx.userId)
+        throw new NotFoundError('Anotação não encontrado(a): ' + str(input.anotacao_id))
+      ctx.remove(n)
+      return { resumo: 'Removeu uma anotação do rastro' }
     },
   }
 
@@ -4266,6 +4581,7 @@ function pegadaRota(e) {
         } else if (ch.k === 'create') {
           var cancel = CANCEL_ON_UNDO[ch.c]
           if (cancel) ctx.update(rec, cancel)
+          else if (ch.c === 'progress_logs') tx.delete(rec)
         }
       }
       ev.set('undone_at', new DateTime())
@@ -4448,16 +4764,18 @@ function pegadaRota(e) {
     'conceitos, os roteiros e o app tela por tela. No começo de cada conversa, ver_guia basta. Tudo que você faz fica no histórico e pode ser desfeito.'
 
   var GUIA_METODO = [
-    'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo; até 7 ativos) → Estratégias (apostas de caminho, testáveis) → Avanços (acao, compromisso, estudo, reflexao, ideia, espera). Para cima é "para quê", para baixo é "como".',
+    'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo; até 7 ativos) → Estratégias (apostas de caminho, testáveis) → Avanços (ação ou compromisso). Para cima é "para quê", para baixo é "como".',
+    'AVANÇO ENXUTO: o avanço tem um tipo (acao, ou compromisso quando há dia e hora marcados com alguém), uma data só (quando: o dia em que a pessoa pretende fazer, com hora opcional) e três situações (aberto, esperando, feito). Sem quando, ele fica guardado para Depois. Dois textos: a nota (o que é preciso saber antes de agir) e o que ficou (o rastro, depois de fazer). O prazo é do Resultado, não do avanço.',
     'O FIO: nenhum avanço fica sem o porquê. Ao registrar algo, diga o fio em uma linha ("Faço X, para alcançar Y"). Se não souber a qual resultado liga, faça UMA pergunta curta ("isso é para alcançar o quê?"). Se a pessoa não souber ou não quiser decidir agora, use capturar: vai para a Caixa e ela decide depois. Avanço solto é legítimo; não insista.',
     'ESCOLHAS: Propósito, Vontades, Responsabilidades, Resultados e Estratégias são escolhas da pessoa. Só registre o que ela disse querer; se a ideia foi sua, apresente como sugestão com o motivo em uma linha e espere o sim.',
-    'RASTRO: estudo, reflexão e ideia só se concluem com uma nota do que ficou. Pergunte "o que ficou disso?" antes de concluir.',
-    'HOJE: existe um único avanço principal por dia e poucos escolhidos para hoje. De manhã, leia ver_fio_de_hoje e ajude a escolher. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
+    'RASTRO: ao concluir um avanço de aprender, decidir ou testar (estudo, conversa difícil, experimento, treino), pergunte "o que ficou?" e grave em o_que_ficou. Não pergunte em avanço mecânico (pagar, comprar, levar). Ideia, reflexão ou aprendizado que não é um passo vai para o rastro com anotar, sem criar avanço. Antes de propor o próximo passo de um resultado, leia ver_rastro: o caminho já andado diz o que tentar.',
+    'TEMPO: não há relógio. Ao concluir, se a pessoa disser quanto levou (ou se for natural perguntar "levou quanto?" no fechamento do dia), grave em levou_minutos. A Revisão soma o tempo por Vontade, Responsabilidade e Resultado. Nunca cobre o tempo de cada coisa.',
+    'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
     'FONTE: só vale como fato o que a pessoa disse nesta conversa ou o que o Pegada devolve agora. Nota sua, memória de outra conversa, resumo ou relato de terceiros sem a mensagem original é pista, não fato. Antes de registrar, mudar ou avisar alguém por causa de uma pista assim, confirme com a pessoa em uma pergunta ("você comentou que X: ainda vale?"). Se agiu sobre algo que não era verdade, diga, desfaça com desfazer e anote com registrar_insight.',
-    'ESPERANDO: toda espera tem dono e dia de cobrar. Ao mover um avanço para Esperando ou criar uma Espera, grave de quem ou do quê e pergunte "cobro quando?"; grave em cobrar_em. De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar: pergunte se chegou (mudar_situacao_avanco para pronta) ou se cobra de novo em outro dia (mudar_situacao_avanco para aguardando com novo cobrar_em). Se a pessoa não quiser data, respeite.',
+    'ESPERANDO: toda espera tem dono e dia de cobrar. Ao mover um avanço para Esperando (ou criar um já esperando, com aguardando), grave de quem ou do quê e pergunte "cobro quando?"; grave em cobrar_em. De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar: pergunte se chegou (mudar_situacao_avanco para aberto) ou se cobra de novo em outro dia (mudar_situacao_avanco para esperando com novo cobrar_em). Se a pessoa não quiser data, respeite.',
     'LOTE: quando for repetir a mesma operação em mais de 5 itens (importar de outro app, limpar a Caixa, concluir vários), use executar_em_lote, até 50 por chamada. Na Caixa, nunca descarte ou processe em massa por conta própria: agrupe por origem ou assunto, mostre a contagem e dois ou três exemplos de cada grupo, proponha um destino por grupo e espere o sim. O que precisa de decisão de verdade continua indo um por vez. Depois diga quantos foram e que dá para desfazer o lote inteiro.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
     'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
@@ -4542,8 +4860,9 @@ function pegadaRota(e) {
       quando: 'De manhã, ou quando a pessoa perguntar pelo dia.',
       passos: [
         'Leia "dia" (já vem aqui). Diga o avanço principal com o fio dele em uma linha. Se não houver, pergunte: "Qual avanço mais aproxima um resultado seu hoje?" e registre com definir_avanco_principal.',
-        'Diga os compromissos com hora e o que vence hoje.',
-        'Mostre os escolhidos para hoje. Se forem mais de cinco, pergunte o que pode sair (escolher_para_hoje).',
+        'Diga os compromissos de hoje com a hora.',
+        'Mostre os avanços de hoje. Se forem mais de cinco, pergunte o que pode sair (escolher_para_hoje com hoje=false, ou editar_avanco com outro quando).',
+        'Se houver ficaram_de_antes, pergunte de uma vez, no máximo três: fica para hoje, outro dia, Esperando ou sem data?',
         'Se houver capturas ou propostas pendentes, diga só que existem e ofereça decidir agora ou depois.',
         'Termine com uma frase curta, sem lista de tarefas longa.',
       ],
@@ -4553,8 +4872,8 @@ function pegadaRota(e) {
       quando: 'No fim do dia.',
       passos: [
         'Pergunte "O que avançou hoje?" antes de mostrar qualquer lista.',
-        'Conclua o que a pessoa disser que fez (concluir_avanco). Estudo, reflexão e ideia pedem o rastro: "O que ficou disso?"',
-        'Para o que ficou aberto em "dia", pergunte item a item, no máximo três: fica para amanhã, vira Esperando, vai para Depois, ou cancela? Não trate como falha.',
+        'Conclua o que a pessoa disser que fez (concluir_avanco). Se o avanço foi de aprender, decidir ou testar, pergunte "o que ficou?" e grave em o_que_ficou. Se ela disser quanto tempo levou, grave em levou_minutos.',
+        'Para o que ficou aberto em "dia", pergunte item a item, no máximo três: fica para amanhã (editar_avanco com quando), vira Esperando, vai para Depois (sem data), ou cancela? Não trate como falha.',
         'Se surgir algo novo na conversa, capture (capturar) em vez de decidir agora.',
         'Feche dizendo a qual resultado o dia mais serviu, usando "feitos_hoje".',
       ],
@@ -4564,7 +4883,7 @@ function pegadaRota(e) {
       quando: 'Uma vez por semana, no dia que a pessoa escolher.',
       passos: [
         'Chame ver_resumo_semana. Comece pelo espelho: o que foi concluído, agrupado por resultado.',
-        'Mostre o balanço entre construir (Vontades), sustentar (Responsabilidades) e livres. Pergunte se essa divisão é a que a pessoa quer.',
+        'Mostre o balanço entre construir (Vontades), sustentar (Responsabilidades) e livres, e o tempo somado em "tempo" quando houver. Pergunte se essa divisão é a que a pessoa quer.',
         'Para cada resultado ativo parado, pergunte: sigo, pauso, deixo para Depois ou abandono? Abandonar é uma escolha legítima (decidir_resultado).',
         'Para cada estratégia com sinal de teste, pergunte se a aposta está funcionando. Se não, arquive a estratégia e pergunte por outro caminho.',
         'Passe pelas Esperas abertas: alguma destravou?',
@@ -4646,7 +4965,7 @@ function pegadaRota(e) {
       erro_comum: 'Insistir no caminho quando o sinal já mostrou que não funciona. O resultado fica; a estratégia muda.',
     },
     avanco: {
-      o_que_e: 'Um passo concreto que aproxima um resultado ou mantém uma responsabilidade de pé. Tem um tipo: ação, compromisso, estudo, reflexão, ideia ou espera.',
+      o_que_e: 'Um passo concreto que aproxima um resultado ou mantém uma responsabilidade de pé. É uma ação ou um compromisso (com dia e hora marcados). Tem uma data só, o quando, e três situações: aberto, esperando e feito.',
       forma: 'Título curto começando por verbo.',
       exemplo: 'Enviar a proposta revisada.',
       erro_comum: 'Avanço grande demais. Se não dá para começar hoje, ainda é um resultado.',
@@ -4658,13 +4977,13 @@ function pegadaRota(e) {
       erro_comum: 'Achar que todo avanço precisa de fio. Avanço livre é legítimo.',
     },
     rastro: {
-      o_que_e: 'A nota do que ficou de um estudo, uma reflexão ou uma ideia. Sem ela, esses avanços não se concluem.',
+      o_que_e: 'O caderno do caminho. O que ficou de cada avanço concluído e as ideias e reflexões anotadas sobem para o Resultado, em uma linha do tempo que ajuda a decidir o próximo passo.',
       teste: 'O que ficou disso?',
       exemplo: 'Li o capítulo 3: a ideia que levo é revisar a semana antes de planejar.',
-      erro_comum: 'Marcar o estudo como feito sem guardar nada dele.',
+      erro_comum: 'Concluir o estudo ou o teste sem guardar o que ficou dele.',
     },
     hoje: {
-      o_que_e: 'O lugar de agir. Um avanço principal, os compromissos do dia e poucos avanços escolhidos (de três a cinco).',
+      o_que_e: 'O lugar de agir. Um avanço principal, os compromissos do dia e poucos avanços com a data de hoje (de três a cinco).',
       teste: 'Qual avanço mais aproxima um resultado meu hoje?',
       exemplo: 'Principal: enviar a proposta. Também hoje: ligar para o contador, treinar.',
       erro_comum: 'Encher o dia. O que não cabe continua no Mapa.',
@@ -4736,7 +5055,7 @@ function pegadaRota(e) {
       endereco: base || null,
       papel: 'O app é o painel: mostra o que existe, deixa ajustar à mão e guarda o histórico. A execução acontece na conversa com o agente.',
       lugares: [
-        { nome: 'Hoje', endereco: em('/'), para_que: 'Agir. O avanço principal, os compromissos, o que vence e os poucos avanços escolhidos para o dia. Mostra também a última coisa que o agente fez, com Desfazer.' },
+        { nome: 'Hoje', endereco: em('/'), para_que: 'Agir. O avanço principal, os compromissos, os poucos avanços com a data de hoje e o que ficou de antes. Mostra também a última coisa que o agente fez, com Desfazer.' },
         { nome: 'Mapa', endereco: em('/mapa'), para_que: 'Ver o todo. A escada inteira, do Propósito aos avanços, em três ramos: Vontades, Responsabilidades e Livres. "Depois" guarda resultados sem prazo; "Encerrados" fica no fim.' },
         { nome: 'Caixa', endereco: em('/caixa'), para_que: 'Decidir o que entrou: capturas e pedidos do agente que esperam a confirmação da pessoa.' },
         { nome: 'Revisão', endereco: em('/revisao'), para_que: 'Ajustar o rumo: semanal, trimestral e anual. É onde os números aparecem.' },
@@ -4773,14 +5092,17 @@ function pegadaRota(e) {
   var SITUACOES = [
     { a_pessoa_diz: 'Preciso fazer X', voce: 'criar_avanco, ligado ao resultado se estiver claro. Sem clareza, uma pergunta; sem resposta, capturar.' },
     { a_pessoa_diz: 'Anota isso / lembrei de uma coisa', voce: 'capturar. Vai para a Caixa.' },
-    { a_pessoa_diz: 'Fiz X / terminei X', voce: 'listar_avancos para achar, depois concluir_avanco. Estudo, reflexão e ideia pedem o rastro.' },
+    { a_pessoa_diz: 'Fiz X / terminei X', voce: 'listar_avancos para achar, depois concluir_avanco, com o_que_ficou e levou_minutos se ela disser.' },
+    { a_pessoa_diz: 'Anota no resultado X que... / tive uma ideia para X', voce: 'anotar, no rastro do resultado, da vontade ou da responsabilidade. Não vira avanço.' },
+    { a_pessoa_diz: 'O que eu já aprendi sobre X? / onde parei?', voce: 'ver_rastro do resultado (ou da vontade ou responsabilidade), com busca se ela citar um assunto.' },
+    { a_pessoa_diz: 'Faço isso amanhã / na sexta', voce: 'editar_avanco com quando (e hora, se houver).' },
     { a_pessoa_diz: 'O que eu tenho hoje?', voce: 'ver_roteiro com momento manha.' },
     { a_pessoa_diz: 'Vamos fechar o dia', voce: 'ver_roteiro com momento noite.' },
     { a_pessoa_diz: 'Faço isso todo dia / toda semana / todo mês', voce: "criar_avanco e depois repetir_avanco com a frequencia. A próxima vez nasce sozinha quando a pessoa conclui ou pula a atual. Para parar: repetir_avanco com frequencia 'nao'." },
     { a_pessoa_diz: 'Quero X até tal data', voce: 'criar_resultado, escrito como estado alcançado, com prazo. Pergunte de qual vontade ou responsabilidade nasce.' },
-    { a_pessoa_diz: 'Estou esperando fulano', voce: 'criar_avanco do tipo espera, ou mudar_situacao_avanco para aguardando, com de quem e cobrar_em. Pergunte "cobro quando?".' },
+    { a_pessoa_diz: 'Estou esperando fulano', voce: 'mudar_situacao_avanco para esperando (ou criar_avanco com aguardando), com de quem e cobrar_em. Pergunte "cobro quando?".' },
     { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
-    { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois, ou decidir_resultado com futuro.' },
+    { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois (o avanço fica aberto e sem data), ou decidir_resultado com futuro.' },
     { a_pessoa_diz: 'Como estou indo?', voce: 'ver_roteiro com momento semana, depois ver_resumo_semana.' },
     { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
     { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },
@@ -5081,7 +5403,7 @@ function pegadaRota(e) {
       resultado:
         'Reescreva como RESULTADO do método Pegada: um estado alcançado, verificável, com prazo AAAA-MM-DD se o texto der pista. Responda JSON {"titulo": "...", "prazo": "AAAA-MM-DD ou vazio", "por_que": "uma frase"}.',
       avanco:
-        'Reescreva como AVANÇO: título curto começando por verbo e o tipo entre acao, compromisso, estudo, reflexao, ideia, espera. Responda JSON {"titulo": "...", "tipo": "...", "por_que": "uma frase"}.',
+        'Reescreva como AVANÇO: título curto começando por verbo e o tipo entre acao e compromisso (compromisso só quando há dia e hora marcados com alguém). Responda JSON {"titulo": "...", "tipo": "...", "por_que": "uma frase"}.',
       proposito:
         'Proponha uma frase de propósito no formato "Eu existo para [verbo] [quem ou o quê], para que [mudança]." Responda JSON {"texto": "...", "por_que": "uma frase"}.',
       captura:
@@ -5096,7 +5418,7 @@ function pegadaRota(e) {
       desdobrar_resultado:
         'A pessoa informa um RESULTADO. Proponha 2 a 3 ESTRATÉGIAS: apostas diferentes sobre o caminho, escritas como "Por meio de…", que podem ser trocadas sem mudar o resultado. Responda JSON {"sugestoes": [{"titulo": "...", "por_que": "uma frase"}]}.',
       desdobrar_estrategia:
-        'A pessoa informa uma ESTRATÉGIA e o resultado a que ela serve. Proponha 3 a 5 AVANÇOS concretos: título curto começando por verbo e o tipo entre acao, compromisso, estudo, reflexao, ideia, espera. Responda JSON {"sugestoes": [{"titulo": "...", "tipo": "...", "por_que": "uma frase"}]}.',
+        'A pessoa informa uma ESTRATÉGIA e o resultado a que ela serve. Proponha 3 a 5 AVANÇOS concretos: título curto começando por verbo e o tipo entre acao e compromisso (compromisso só quando há dia e hora marcados com alguém). Responda JSON {"sugestoes": [{"titulo": "...", "tipo": "...", "por_que": "uma frase"}]}.',
       // Correção gentil: confere se o texto é mesmo um resultado.
       conferir_resultado:
         'A pessoa está criando um RESULTADO (estado futuro e verificável, com linha de chegada). Diga o que o texto é de fato: resultado, vontade (algo que a pessoa quer construir, sem linha de chegada e sem ninguém cobrando), responsabilidade (padrão a manter, alguém cobra se ela largar), estrategia (um caminho que serve a outro estado) ou proposito (nunca se conclui). Responda JSON {"e": "resultado|vontade|responsabilidade|estrategia|proposito", "por_que": "uma frase gentil, começando por Isto"}.',

@@ -78,6 +78,7 @@ jobs:
       PEGADA_TESTE_IA: ${{ secrets.ANTHROPIC_API_KEY != '' && '1' || '' }}
       PEGADA_TESTE_EMAIL: teste-telas@pegada.teste
       PLAYWRIGHT_MODULE: /tmp/pw/node_modules/playwright/index.mjs
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         if: env.PEGADA_DONO_EMAIL != ''
@@ -111,6 +112,18 @@ jobs:
         run: |
           node scripts/conta-teste.mjs "$PEGADA_URL"
           PEGADA_TESTE_TELA=computador PEGADA_TESTE_FOTOS=fotos/computador node scripts/teste-telas.mjs
+      # Quando o roteiro falha, mostra o que aconteceu com a máquina da prévia
+      # (reinícios, falta de memória) e o fim do registro do servidor.
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: failure() && env.FLY_API_TOKEN != ''
+      - name: O que houve com a máquina da prévia
+        if: failure() && env.FLY_API_TOKEN != ''
+        run: |
+          app=pegada-cfrpdm5l7-previa
+          flyctl status --app "$app" || true
+          flyctl machine list --app "$app" --json > maquinas.json || true
+          node -e 'for (const m of JSON.parse(require("fs").readFileSync("maquinas.json","utf8"))) { console.log(m.id, m.state, JSON.stringify(m.config && m.config.guest)); for (const e of (m.events||[]).slice(0,25)) console.log(" ", new Date(e.timestamp).toISOString(), e.type, e.status, e.source, JSON.stringify(e.request||{})) }' || true
+          flyctl logs --app "$app" --no-tail | tail -300 || true
       - uses: actions/upload-artifact@v4
         if: always() && env.PEGADA_DONO_EMAIL != ''
         with:

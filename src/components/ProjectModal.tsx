@@ -62,6 +62,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       context: `${uid}-project-context`,
       status: `${uid}-project-status`,
       completionCondition: `${uid}-project-completion-condition`,
+      nextStop: `${uid}-project-next-stop`,
       deadline: `${uid}-project-deadline`,
       responsibility: `${uid}-project-responsibility`,
       wish: `${uid}-project-wish`,
@@ -72,6 +73,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [context, setContext] = useState<EntityContext>(defaultContext)
   const [status, setStatus] = useState<ProjectStatus>('rascunho')
   const [completionCondition, setCompletionCondition] = useState('')
+  const [nextStop, setNextStop] = useState('')
   const [deadline, setDeadline] = useState('')
   // FATIA 3C1 — origem (vínculo com Responsabilidade): ID nativo; '' = nasce
   // do Propósito/remoção. Comportamento de vínculo mantido como estava.
@@ -103,6 +105,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         setContext(projectToEdit.context)
         setStatus(projectToEdit.status)
         setCompletionCondition(projectToEdit.completion_condition || '')
+        setNextStop(projectToEdit.next_stop || '')
         setDeadline(projectToEdit.deadline || '')
         setResponsibilityId(projectToEdit.responsibility_id || '')
         setWishId(projectToEdit.wish_id || '')
@@ -111,6 +114,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         setContext(defaultContext)
         setStatus('rascunho')
         setCompletionCondition('')
+        setNextStop('')
         setDeadline('')
         setResponsibilityId('')
         setWishId('')
@@ -140,7 +144,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         wish_id: wishId,
       }
       if (projectToEdit) {
-        await projectService.update(projectToEdit.id, base)
+        await projectService.update(projectToEdit.id, { ...base, next_stop: nextStop.trim() })
         toast({ title: 'Ficha do resultado atualizada' })
       } else {
         await projectService.create({ ...base, context })
@@ -349,6 +353,22 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 className="text-xs"
               />
             </div>
+
+            {projectToEdit && (
+              <div className="space-y-1.5">
+                <Label htmlFor={ids.nextStop} className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Próxima parada
+                </Label>
+                <Input
+                  id={ids.nextStop}
+                  value={nextStop}
+                  maxLength={300}
+                  onChange={(e) => setNextStop(e.target.value)}
+                  placeholder="Até onde os avanços abertos levam. Ex: Vaga publicada e entrevistas marcadas"
+                  className="text-xs"
+                />
+              </div>
+            )}
           </div>
 
           {/* Regra do método: mensagem visível no próprio formulário, perto

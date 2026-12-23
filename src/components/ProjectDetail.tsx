@@ -377,6 +377,15 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
             <p className="mt-1 text-base text-foreground">{project.completion_condition}</p>
           </div>
         )}
+        {project.next_stop && !isProjectClosed && (
+          <div className="mt-4 border-t border-border pt-4" data-proxima-parada>
+            <p className="text-xs uppercase tracking-[0.08em] text-muted-foreground">Próxima parada</p>
+            <p className="mt-1 text-base text-foreground">{project.next_stop}</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              Os avanços abertos levam até aqui. O resto do caminho se decide quando esta rodada acabar.
+            </p>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           <PessoasDoResultado
             resultadoId={project.id}

@@ -869,19 +869,20 @@ function pegadaRota(e) {
           falta: meus[i].avancos_feitos
             ? 'A rodada acabou e não há avanço aberto.'
             : 'Ainda não tem nenhum avanço.',
-          diga_ao_agente: 'Monte a próxima rodada de "' + meus[i].titulo + '"',
+          diga_ao_agente: 'Monte a próxima rodada do resultado: ' + meus[i].titulo,
           como_fechar:
             'ver_rodada com este resultado_id e proponha a rodada. Se a pessoa não for mexer nele agora, ofereça guardar em Depois (decidir_resultado com futuro).',
         })
     for (i = 0; i < meus.length; i++)
-      if (!String(meus[i].como_sei || '').trim())
+      // Uma lacuna por elemento: quem já entrou por falta de avanço não repete.
+      if (meus[i].avancos_abertos && !String(meus[i].como_sei || '').trim())
         out.push({
           tipo: 'resultado_sem_como_sei',
           elemento: 'resultado',
           id: meus[i].id,
           titulo: meus[i].titulo,
           falta: 'Não diz como saber que chegou.',
-          diga_ao_agente: 'Me ajude a escrever o "como sei" de "' + meus[i].titulo + '"',
+          diga_ao_agente: 'Me ajude a escrever o como sei do resultado: ' + meus[i].titulo,
           como_fechar: 'Ofereça um "como sei" verificável, espere o sim e grave com editar_resultado.',
         })
     var comResultado = { vontade: {}, responsabilidade: {} }
@@ -899,7 +900,7 @@ function pegadaRota(e) {
         id: w.id,
         titulo: w.getString('title'),
         falta: 'Nenhum resultado nem avanço nasce dela.',
-        diga_ao_agente: 'Qual seria um primeiro resultado para "' + w.getString('title') + '"?',
+        diga_ao_agente: 'Proponha um primeiro resultado para a vontade: ' + w.getString('title'),
         como_fechar:
           'ver_roteiro com momento "resultado". Se a pessoa não quiser mexer nela agora, tudo bem: Vontade pode esperar.',
       })
@@ -913,7 +914,7 @@ function pegadaRota(e) {
         id: r.id,
         titulo: r.getString('title'),
         falta: 'Não diz o padrão a manter.',
-        diga_ao_agente: 'O que é "' + r.getString('title') + '" estar de pé?',
+        diga_ao_agente: 'Me ajude a definir o padrão da responsabilidade: ' + r.getString('title'),
         como_fechar:
           'Pergunte "o que é isso estar de pé?", escreva o padrão em uma ou duas linhas, espere o sim e grave em descricao (editar_responsabilidade). Se houver algo que se repete, ofereça uma rotina (repetir_avanco).',
       })

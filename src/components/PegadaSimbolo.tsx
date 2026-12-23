@@ -1,16 +1,22 @@
-// Marca do Pegada: dois sinais de avanço. O primeiro é o passo da pessoa e segue
-// a cor do texto. O segundo é o passo que o agente soma, em verde-volt
-// (faisca-tinta: #c8ff2e no tema escuro, #456600 no claro, para continuar visível).
+// Marca do Pegada: dois sinais de avanço feitos em dupla. Os dois traços
+// verdes são a pessoa, que abre o caminho; a seta azul é a IA, que fecha o
+// movimento. No vão entre eles aparece uma terceira seta, com haste e ponta,
+// que nenhuma das duas cores desenha sozinha.
+// Cores: faisca-tinta (#c8ff2e no escuro, #456600 no claro) e ion (#5ce1ff / #007a99).
 
-const PASSO_DA_PESSOA = '4,10 18,10 36,32 18,54 4,54 22,32'
-const PASSO_DO_AGENTE = '28,10 42,10 60,32 42,54 28,54 46,32'
+const TRACO_DE_CIMA = '4,10 18,10 32.85,28.15 18.85,28.15'
+const TRACO_DE_BAIXO = '4,54 18,54 32.85,35.85 18.85,35.85'
+const SETA_DA_IA = '28,10 42,10 60,32 42,54 28,54 46,32'
 
-/** O símbolo. Com `mono`, os dois traços seguem a cor do texto. */
+/** O símbolo. Com `mono`, tudo segue a cor do texto. */
 export function PegadaSimbolo({ className, mono = false }: { className?: string; mono?: boolean }) {
+  const verde = mono ? 'currentColor' : 'hsl(var(--faisca-tinta))'
+  const azul = mono ? 'currentColor' : 'hsl(var(--ion))'
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
-      <polygon points={PASSO_DA_PESSOA} fill="currentColor" />
-      <polygon points={PASSO_DO_AGENTE} fill={mono ? 'currentColor' : 'hsl(var(--faisca-tinta))'} />
+      <polygon points={TRACO_DE_CIMA} fill={verde} />
+      <polygon points={TRACO_DE_BAIXO} fill={verde} />
+      <polygon points={SETA_DA_IA} fill={azul} />
     </svg>
   )
 }

@@ -19,7 +19,8 @@ import { AgenteHoje } from '@/components/hoje/AgenteHoje'
 import { CobrarHoje } from '@/components/hoje/CobrarHoje'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { dayInZone, todayInZone, ownerTimezone } from '@/lib/datetime'
+import { dayInZone, formatCalendarDay, todayInZone, ownerTimezone } from '@/lib/datetime'
+import { ficouDeAntes } from '@/lib/pegada/dia'
 import { FioESemana } from '@/components/FioESemana'
 import { fichaDoAvanco } from '@/lib/pegada/enderecos'
 import { cn } from '@/lib/utils'
@@ -150,6 +151,11 @@ export const TodayPage: React.FC = () => {
     () => actions.filter((a) => !a.is_next_step && !jaMarcado(a) && isEligibleForFocusDisplay(a, resolveProject)),
     [actions, jaMarcado, resolveProject],
   )
+  // Aberto, com data que já passou: decidir de novo, sem culpa.
+  const deAntes = useMemo(
+    () => actions.filter((a) => ficouDeAntes(a, todayStr) && isEligibleForFocusDisplay(a, resolveProject)),
+    [actions, todayStr, resolveProject],
+  )
   const sobras = useMemo(() => [...(principal ? [principal] : []), ...abertosDeHoje], [principal, abertosDeHoje])
 
   // "O que andou", em uma frase e sem número de cobrança.
@@ -181,7 +187,6 @@ export const TodayPage: React.FC = () => {
   }
 
   const tirarDeHoje = async (a: ActionItem) => {
-    if (a.is_today_selected) await actionService.setTodaySelected(a.id, false)
     if (a.planned_date === todayStr) await actionService.update(a.id, { planned_date: '' })
   }
 
@@ -228,8 +233,7 @@ export const TodayPage: React.FC = () => {
     gravar(
       a.id,
       async () => {
-        if (a.is_next_step) await actionService.unsetNextStep(a.id)
-        if (a.is_today_selected) await actionService.setTodaySelected(a.id, false)
+        // Mudar o dia já tira o avanço de Hoje (e do lugar de principal).
         await actionService.update(a.id, { planned_date: diaSeguinte(todayStr) })
       },
       'Não foi possível deixar para amanhã',
@@ -239,7 +243,6 @@ export const TodayPage: React.FC = () => {
     gravar(
       a.id,
       async () => {
-        if (a.is_next_step) await actionService.unsetNextStep(a.id)
         await tirarDeHoje(a)
       },
       'Não foi possível devolver ao Mapa',
@@ -459,6 +462,48 @@ export const TodayPage: React.FC = () => {
             </div>
           )}
         </AvancoPrincipalCard>
+
+        {deAntes.length > 0 && (
+          <section aria-label="Ficou de antes" className="space-y-1" data-ficou-de-antes>
+            <div className="px-1 pb-1.5">
+              <h2 className="text-[17px] font-semibold text-foreground">Ficou de antes</h2>
+              <p className="text-sm text-muted-foreground">Para cada um: hoje, amanhã ou guardar para depois.</p>
+            </div>
+            <ul className="overflow-hidden rounded-2xl border border-border bg-card">
+              {deAntes.map((a, i) => (
+                <li key={a.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2', i > 0 && 'border-t border-border')}>
+                  <Link to={fichaDoAvanco(a.id)} className="min-w-0 flex-1 basis-48 py-1.5">
+                    <span className="block break-words text-base text-foreground">{a.title}</span>
+                    <span className="text-[13px] text-muted-foreground">era para {formatCalendarDay(a.planned_date)}</span>
+                  </Link>
+                  <div className="flex shrink-0 gap-1.5">
+                    {(
+                      [
+                        ['Hoje', todayStr],
+                        ['Amanhã', diaSeguinte(todayStr)],
+                        ['Depois', ''],
+                      ] as const
+                    ).map(([nome, dia]) => (
+                      <Button
+                        key={nome}
+                        type="button"
+                        variant="outline"
+                        disabled={savingActionId === a.id}
+                        aria-label={`${nome}: ${a.title}`}
+                        className="min-h-11 rounded-full px-3.5 text-sm"
+                        onClick={() =>
+                          void gravar(a.id, () => actionService.update(a.id, { planned_date: dia }), 'Não foi possível mudar a data')
+                        }
+                      >
+                        {nome}
+                      </Button>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <CobrarHoje
           itens={cobrarHoje}

@@ -243,8 +243,8 @@ await passo('estratégia', async () => {
 
 await passo('avanço embaixo da estratégia', async () => {
   await ir('/mapa')
-  await adicionarEm(noDoMapa('estrategia', nomes.estrategia), nomes.estrategia, { especie: 'Estudo', texto: nomes.estudo })
-  confere('criar Estudo embaixo da estratégia, no Mapa', (await noDoMapa('estrategia', nomes.estrategia).innerText()).includes(nomes.estudo))
+  await adicionarEm(noDoMapa('estrategia', nomes.estrategia), nomes.estrategia, { texto: nomes.estudo })
+  confere('criar avanço embaixo da estratégia, no Mapa', (await noDoMapa('estrategia', nomes.estrategia).innerText()).includes(nomes.estudo))
   await arvore().getByRole('button', { name: `Fazer hoje: ${nomes.estudo}` }).click()
   await arvore().getByRole('button', { name: `Tirar de Hoje: ${nomes.estudo}` }).waitFor()
   confere('o ponto ao lado do avanço escolhe para hoje', true)
@@ -252,14 +252,11 @@ await passo('avanço embaixo da estratégia', async () => {
 
 await passo('nota no resultado', async () => {
   await abrirResultado()
-  await ficha().locator('summary', { hasText: 'Notas' }).click()
-  await botao('Nova nota', ficha()).click()
-  const d = dialogo()
-  await d.locator('label', { hasText: 'Executei' }).first().click()
-  await d.locator('#logText').fill(T('Corri 5 km sem parar'))
-  await botao('Salvar registro', d).click()
-  await esperaSumir()
-  confere('guardar uma nota no resultado', (await texto('main')).includes(T('Corri 5 km sem parar')))
+  const rastro = ficha().locator('[data-rastro]')
+  await rastro.getByLabel('Anotar no rastro').fill(T('Ideia: correr com o grupo de sábado'))
+  await botao('Anotar', rastro).click()
+  await rastro.locator('[data-rastro-entrada="anotacao"]').first().waitFor()
+  confere('anotar uma ideia no rastro do resultado', (await rastro.innerText()).includes(T('Ideia: correr com o grupo de sábado')))
   await foto('ficha-resultado')
 })
 
@@ -453,33 +450,43 @@ await passo('atividade e desfazer', async () => {
 // 10. Concluir avanços: a Ação direto, o Estudo deixando rastro
 await passo('concluir a Ação em Hoje', async () => {
   await concluirEmHoje(nomes.acao)
-  if (await page.locator('[role=dialog]').count()) {
-    await dialogo().locator('textarea').fill(T('Corri no parque'))
-    await botao('Concluir', dialogo()).click()
-    await esperaSumir()
-  }
+  const barra = page.locator('[data-o-que-ficou]')
+  await barra.waitFor()
+  confere('concluir é um toque; depois o app pergunta o que ficou e quanto levou', (await barra.innerText()).includes('O que ficou?') && (await barra.innerText()).includes('Levou quanto?'))
+  await barra.locator('textarea').fill(T('Corri no parque'))
+  await barra.getByRole('button', { name: '30 min' }).click()
+  await botao('Guardar', barra).click()
+  await barra.waitFor({ state: 'detached' })
   await ir('/mapa')
   const aberta = await arvore().getByRole('button', { name: `Concluir: ${nomes.acao}` }).count()
   await abrirResultado()
   confere('Ação concluída sai dos abertos e fica guardada na ficha do resultado', aberta === 0 && (await ficha().innerText()).includes(nomes.acao))
+  const rastro = await ficha().locator('[data-rastro]').innerText()
+  confere('o que ficou e o tempo sobem para o rastro do resultado', rastro.includes(T('Corri no parque')) && rastro.includes('levou 30 min'), rastro.slice(0, 300))
+  await ir('/revisao')
+  const tempo = page.locator('[data-tempo-da-semana]')
+  await tempo.waitFor()
+  confere('a Revisão soma o tempo pela lógica do método', (await tempo.innerText()).includes('30 min') && (await tempo.innerText()).includes(nomes.resultado), await tempo.innerText())
 })
 
 await passo('concluir o Estudo com rastro', async () => {
   await concluirEmHoje(nomes.estudo)
-  await dialogo().locator('textarea').fill(T('Aprendi a montar a planilha'))
-  await botao('Concluir', dialogo()).click()
-  await esperaSumir()
+  const barra = page.locator('[data-o-que-ficou]')
+  await barra.waitFor()
+  await barra.locator('textarea').fill(T('Aprendi a montar a planilha'))
+  await botao('Guardar', barra).click()
+  await barra.waitFor({ state: 'detached' })
   await ir('/mapa')
   const aberto = await arvore().getByRole('button', { name: `Concluir: ${nomes.estudo}` }).count()
-  confere('Estudo só conclui deixando rastro, e sai dos abertos', aberto === 0)
+  confere('o segundo avanço conclui e sai dos abertos', aberto === 0)
 })
 
 // 10b. Método: a conclusão do Estudo vira nota no resultado; anexos leves; a escada
 await passo('material de referência e escada', async () => {
   await abrirResultado()
   const refs = page.locator('[data-referencias="resultado"]')
-  await refs.getByText(/Conclusão do estudo/).first().waitFor()
-  confere('a conclusão do Estudo vira nota presa ao resultado', (await refs.innerText()).includes(T('Aprendi a montar a planilha')))
+  await ficha().locator('[data-rastro-entrada="avanco"]').first().waitFor()
+  confere('o que ficou do estudo aparece no rastro do resultado', (await ficha().locator('[data-rastro]').innerText()).includes(T('Aprendi a montar a planilha')))
   await botao('Anexar', refs).click()
   await refs.getByRole('button', { name: 'Link', exact: true }).click()
   await refs.getByLabel('Título do anexo').fill(T('Planilha de treino'))

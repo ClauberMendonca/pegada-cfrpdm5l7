@@ -195,9 +195,7 @@ export function AdicionarNoLugar({ tipos, onde, contexto, em, onCriado }: Props)
             aria-label="Tipo de avanço"
             className={cn(CAMPO, 'w-auto pr-1 text-sm')}
           >
-            {(Object.keys(ACTION_KIND_LABEL) as ActionKind[])
-              .filter((k) => k !== 'espera')
-              .map((k) => (
+            {(Object.keys(ACTION_KIND_LABEL) as ActionKind[]).map((k) => (
                 <option key={k} value={k}>
                   {ACTION_KIND_LABEL[k]}
                 </option>

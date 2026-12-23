@@ -1,5 +1,5 @@
 import { Referencias } from '@/components/Referencias'
-import { Ficha, Recolhido, FichaNaoEncontrada } from '@/components/Ficha'
+import { Ficha, FichaNaoEncontrada } from '@/components/Ficha'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
 import { fichaDaResponsabilidade, fichaDaVontade } from '@/lib/pegada/enderecos'
 import { wishService } from '@/services/wishService'
@@ -7,21 +7,16 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Triade } from '@/components/Triade'
 import { useResponsibilityReference } from '@/hooks/use-responsibility-reference'
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { Project, ActionItem, ProgressLog, ActionStatus, ProjectStatus } from '@/types/execution'
+import { Project, ActionItem, ActionStatus, ProjectStatus } from '@/types/execution'
 import { projectService } from '@/services/projectService'
 import { actionService } from '@/services/actionService'
-import { progressService } from '@/services/progressService'
 import { LinhaDeAvanco } from '@/components/LinhaDeAvanco'
 import { StrategySection } from '@/components/StrategySection'
-import { ProgressLogModal } from '@/components/ProgressLogModal'
+import { Rastro } from '@/components/Rastro'
 import { ProjectModal } from '@/components/ProjectModal'
 import { CompleteProjectDialog } from '@/components/CompleteProjectDialog'
-import { Button } from '@/components/ui/button'
 import {
   CheckCircle2,
-  Plus,
-  Flame,
-  Trophy,
   PauseCircle,
   PlayCircle,
 } from 'lucide-react'
@@ -77,7 +72,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
     }
   }, [vontadeId])
   const [actions, setActions] = useState<ActionItem[]>([])
-  const [logs, setLogs] = useState<ProgressLog[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [naoAchou, setNaoAchou] = useState(false)
   // FATIA 3 — gravação em andamento (impede submissão duplicada)
@@ -90,8 +84,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
   // incrementa tick para a StrategySection recarregar SOMENTE sua lista de
   // grupos (sem tocar logs/tempo/handlers). Mínimo necessário na ficha.
   const [inlineStrategyTick, setInlineStrategyTick] = useState(0)
-  const [isLogModalOpen, setIsLogModalOpen] = useState(false)
-  const [logAction, setLogAction] = useState<ActionItem | null>(null)
   // Edição da ficha: modal próprio do detalhe (camada acima do detalhe, sem sair dele)
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
 
@@ -99,14 +91,12 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
   // a árvore continua montada, o modal de edição fecha sem perder o foco do detalhe.
   const loadData = useCallback(async () => {
     try {
-      const [proj, actList, logList] = await Promise.all([
+      const [proj, actList] = await Promise.all([
         projectService.getById(projectId),
         actionService.list(undefined, projectId),
-        progressService.listByProject(projectId),
       ])
       setProject(proj)
       setActions(actList)
-      setLogs(logList)
     } catch {
       // Sem o resultado em mãos, a ficha diz que não achou e mostra a saída.
       setNaoAchou(true)
@@ -282,78 +272,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
               }
             />
             <Referencias elemento="resultado" id={project.id} recarregar={actions} />
-            <Recolhido titulo={`Notas${logs.length ? ` · ${logs.length}` : ''}`}>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setLogAction(null)
-                  setIsLogModalOpen(true)
-                }}
-                className="min-h-11 gap-1.5 text-sm"
-              >
-                <Plus className="h-4 w-4" />
-                Nova nota
-              </Button>
-        {logs.length === 0 ? (
-          <div className="p-6 rounded-xl border border-dashed border-border text-center bg-muted/50">
-            <p className="text-xs text-muted-foreground">
-              Nenhum registro de progresso feito neste resultado.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-2.5 [&>*]:min-w-0">
-            {logs.map((log) => (
-              <div
-                key={log.id}
-                className="p-3.5 rounded-xl border border-border bg-card flex items-start gap-3"
-              >
-                <div className="mt-0.5 shrink-0">
-                  {log.log_type === 'executei' ? (
-                    <div
-                      className="p-1.5 rounded-md bg-pegada-success-bg text-pegada-success border border-pegada-success/20"
-                      title="Executei (Controlável)"
-                    >
-                      <Flame className="w-3.5 h-3.5" />
-                    </div>
-                  ) : (
-                    <div
-                      className="p-1.5 rounded-md bg-pegada-info-bg text-pegada-info border border-pegada-info/20"
-                      title="Resultado Aconteceu (Ambiente)"
-                    >
-                      <Trophy className="w-3.5 h-3.5" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${
-                        log.log_type === 'executei'
-                          ? 'bg-pegada-success-bg text-pegada-success border border-pegada-success/30'
-                          : 'bg-pegada-info-bg text-pegada-info border border-pegada-info/30'
-                      }`}
-                    >
-                      {log.log_type === 'executei' ? 'Executei' : 'Resultado Aconteceu'}
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground">
-                      {formatCalendarDay(log.date)}
-                    </span>
-
-                    {log.expand?.action_id && (
-                      <span className="text-xs text-muted-foreground truncate max-w-xs">
-                        • {log.expand.action_id.title}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-foreground whitespace-pre-wrap">{log.text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-            </Recolhido>
+            <Rastro lugar={{ resultado_id: project.id }} podeAnotar={!isProjectClosed} recarregar={actions} />
           </>
         }
       >
@@ -450,18 +369,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({
         }}
       />
 
-      {/* Progress Log Modal */}
-      <ProgressLogModal
-        isOpen={isLogModalOpen}
-        onClose={() => {
-          setIsLogModalOpen(false)
-          setLogAction(null)
-        }}
-        action={logAction}
-        projectId={project.id}
-        project={project}
-        onSaved={loadData}
-      />
     </>
   )
 }

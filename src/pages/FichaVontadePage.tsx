@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { Ficha, FichaNaoEncontrada } from '@/components/Ficha'
 import { Triade } from '@/components/Triade'
+import { Rastro } from '@/components/Rastro'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
 import { Button } from '@/components/ui/button'
 import {
@@ -189,6 +190,7 @@ export function FichaVontadePage() {
                 ))}
               </div>
             )}
+            <Rastro lugar={{ vontade_id: vontade.id }} recarregar={avancos} />
           </>
         }
       >

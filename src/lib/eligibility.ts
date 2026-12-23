@@ -20,7 +20,6 @@ import { ActionItem, Project } from '@/types/execution'
 
 export type IneligibilityReason =
   | 'aguardando dependência'
-  | 'bloqueada'
   | 'ação feita'
   | 'ação cancelada'
   | 'projeto pausado'
@@ -72,7 +71,6 @@ export function checkEligibility(
   project: Project | null | undefined,
 ): EligibilityCheck {
   if (action.status === 'aguardando') return { ok: false, label: 'aguardando dependência' }
-  if (action.status === 'bloqueada') return { ok: false, label: 'bloqueada' }
   if (action.status === 'feita') return { ok: false, label: 'ação feita' }
   if (action.status === 'cancelada') return { ok: false, label: 'ação cancelada' }
 

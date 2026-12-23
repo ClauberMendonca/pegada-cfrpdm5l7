@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { ActionItem, ActionKind, ActionStatus, ACTION_KIND_LABEL } from '@/types/execution'
-import { formatCalendarDay } from '@/lib/datetime'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,6 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 import { ritmoEmPalavras, useRepeticao } from '@/lib/pegada/repeticao'
 import { ActionDescriptionBlock } from '@/components/ActionDescriptionBlock'
+import { tempoCurto } from '@/lib/pegada/dia'
 import { EntityNumberBadge } from '@/components/EntityNumberBadge'
 import { formatEntityTitle } from '@/lib/entityNumber'
 import {
@@ -78,16 +78,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             variant="outline"
             className="rounded-md border-faisca-tinta/30 bg-accent px-2.5 text-[13px] font-medium text-accent-foreground"
           >
-            Pronto
-          </Badge>
-        )
-      case 'em_andamento':
-        return (
-          <Badge
-            variant="outline"
-            className="rounded-md border-pegada-info/30 bg-pegada-info-bg px-2.5 text-[13px] font-medium text-pegada-info"
-          >
-            Em andamento
+            Aberto
           </Badge>
         )
       case 'aguardando':
@@ -96,16 +87,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             variant="outline"
             className="rounded-md border-pegada-warning/30 bg-pegada-warning-bg px-2.5 text-[13px] font-medium text-pegada-warning"
           >
-            Aguardando
-          </Badge>
-        )
-      case 'bloqueada':
-        return (
-          <Badge
-            variant="outline"
-            className="rounded-md border-destructive/30 bg-pegada-danger-bg px-2.5 text-[13px] font-medium text-destructive"
-          >
-            Bloqueado
+            Esperando
           </Badge>
         )
       case 'feita':
@@ -130,7 +112,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
   }
 
   const handleSelectStatus = (newStatus: ActionStatus) => {
-    if (newStatus === 'aguardando' || newStatus === 'bloqueada') {
+    if (newStatus === 'aguardando') {
       setTargetStatus(newStatus)
       setShowReasonInput(true)
     } else {
@@ -267,13 +249,6 @@ export const ActionRow: React.FC<ActionRowProps> = ({
               </span>
             )}
 
-            {action.deadline && (
-              <span className="flex items-center gap-1 text-sm tabular-nums text-muted-foreground">
-                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Prazo: {formatCalendarDay(action.deadline)}</span>
-              </span>
-            )}
-
             {plannedMetadata}
 
             {repete && !isDone && !isCanceled && (
@@ -286,7 +261,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
 
           {action.waiting_for && (
             <p className="mt-2 inline-block rounded-md border border-pegada-warning/30 bg-pegada-warning-bg px-2 py-1 text-sm text-pegada-warning">
-              Motivo: {action.waiting_for}
+              Esperando: {action.waiting_for}
             </p>
           )}
 
@@ -295,6 +270,18 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             description={action.description}
             idPrefix={`action-${action.id}`}
           />
+
+          {(action.trail || (action.spent_minutes || 0) > 0) && (
+            <p className="mt-2 whitespace-pre-wrap text-sm text-foreground" data-o-que-ficou-linha>
+              {action.trail && <span className="text-muted-foreground">O que ficou: </span>}
+              {action.trail}
+              {(action.spent_minutes || 0) > 0 && (
+                <span className="text-muted-foreground">
+                  {action.trail ? ' · ' : ''}Levou {tempoCurto(action.spent_minutes)}
+                </span>
+              )}
+            </p>
+          )}
 
           {/* Segunda linha de controles: registrar progresso com texto visível, estrela e menu */}
           <div className="mt-2 flex items-center gap-1 sm:hidden">
@@ -305,7 +292,7 @@ export const ActionRow: React.FC<ActionRowProps> = ({
                 className="min-h-11 gap-1.5 rounded-xl px-3 text-sm text-faisca-tinta hover:bg-accent hover:text-faisca-tinta"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Registrar progresso</span>
+                <span>O que ficou?</span>
               </Button>
             )}
           </div>
@@ -317,12 +304,12 @@ export const ActionRow: React.FC<ActionRowProps> = ({
             <Button
               variant="ghost"
               onClick={() => onOpenLogModal(action)}
-              aria-label="Registrar progresso neste avanço"
-              title="Registrar progresso neste avanço"
+              aria-label="O que ficou deste avanço"
+              title="O que ficou deste avanço"
               className="hidden min-h-11 gap-1.5 rounded-xl px-3 text-sm text-faisca-tinta hover:bg-accent hover:text-faisca-tinta sm:inline-flex"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Registrar progresso</span>
+              <span>O que ficou?</span>
             </Button>
           )}
 
@@ -421,35 +408,21 @@ export const ActionRow: React.FC<ActionRowProps> = ({
                 disabled={saving}
                 className="min-h-11 cursor-pointer"
               >
-                Marcar como Pronto
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleSelectStatus('em_andamento')}
-                disabled={saving}
-                className="min-h-11 cursor-pointer"
-              >
-                Marcar em Andamento
+                Voltar para aberto
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => handleSelectStatus('aguardando')}
                 disabled={saving}
                 className="min-h-11 cursor-pointer"
               >
-                Marcar como Aguardando...
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleSelectStatus('bloqueada')}
-                disabled={saving}
-                className="min-h-11 cursor-pointer"
-              >
-                Marcar como Bloqueado...
+                Mover para Esperando...
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => handleSelectStatus('feita')}
                 disabled={saving}
                 className="min-h-11 cursor-pointer"
               >
-                Concluir avanço (Feito)
+                Concluir avanço
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => handleSelectStatus('cancelada')}

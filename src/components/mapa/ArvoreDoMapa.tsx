@@ -31,7 +31,8 @@ export interface MapaAvanco {
   hoje?: boolean
   principal?: boolean
   rotina?: boolean
-  prazo?: string
+  /** A data do avanço (AAAA-MM-DD); vazio = guardado para Depois. */
+  quando?: string
   /** Em resultado compartilhado: false quando o avanço está com outra pessoa. */
   meu?: boolean
   responsavel?: { id: string; nome: string } | null
@@ -198,13 +199,13 @@ function Avancos({ itens, c }: { itens: MapaAvanco[]; c: Ctx }) {
   return (
     <ul className="flex flex-col">
       {itens.map((a) => {
-        const espera = a.status === 'aguardando' || a.status === 'bloqueada'
-        const prazo = formatarPrazo(a.prazo)
+        const espera = a.status === 'aguardando'
+        const quando = a.hoje ? '' : formatarPrazo(a.quando)
         const deOutro = a.meu === false
         const detalhe = [
           a.rotina && 'rotina',
           espera && 'esperando',
-          prazo && `até ${prazo}`,
+          quando && `para ${quando}`,
           deOutro && `com ${(a.responsavel?.nome ?? 'outra pessoa').split(' ')[0]}`,
         ]
           .filter(Boolean)

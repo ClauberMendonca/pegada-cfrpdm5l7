@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-// PEGADA — MARCOS DA EXECUÇÃO (migration 0035), gravados só pelo servidor.
+// PEGADA — MARCOS DA EXECUÇÃO (migration 0036), gravados só pelo servidor.
 //
 // - actions.first_planned_date: a primeira data combinada. Nasce com o
 //   primeiro "quando" e não muda mais, mesmo que o avanço seja remarcado.

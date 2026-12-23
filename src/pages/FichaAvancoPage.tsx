@@ -6,7 +6,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { ActionRow } from '@/components/ActionRow'
 import { ActionModal } from '@/components/ActionModal'
-import { ProgressLogModal } from '@/components/ProgressLogModal'
 import { Referencias } from '@/components/Referencias'
 import { FioEmNotas, notasDoFio } from '@/components/FioEmNotas'
 import { Ficha, FichaNaoEncontrada } from '@/components/Ficha'
@@ -18,6 +17,7 @@ import { checkEligibility, isSelectableForFocus } from '@/lib/eligibility'
 import { fichaDaResponsabilidade, fichaDaVontade, fichaDoResultado } from '@/lib/pegada/enderecos'
 import { fioDoAvanco } from '@/lib/pegada/fio'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
+import { pedirOQueFicou } from '@/lib/pegada/dia'
 import { actionService, notificarMudanca } from '@/services/actionService'
 import type { ActionItem, ActionStatus } from '@/types/execution'
 import { ComQuemEsta } from '@/components/juntos/ComQuemEsta'
@@ -33,7 +33,6 @@ export function FichaAvancoPage() {
   const [estado, setEstado] = useState<'carregando' | 'pronto' | 'nao-achou'>('carregando')
   const [gravando, setGravando] = useState(false)
   const [editando, setEditando] = useState(false)
-  const [anotando, setAnotando] = useState(false)
   // Em resultado compartilhado: com quem está, quem passou e o fio de quem vê.
   const [junto, setJunto] = useState<AvancoJunto | null>(null)
 
@@ -227,7 +226,7 @@ export function FichaAvancoPage() {
                 actionService.setTodaySelected(aid, !atual),
               )
             }}
-            onOpenLogModal={() => setAnotando(true)}
+            onOpenLogModal={(a) => pedirOQueFicou(a)}
             onEdit={() => setEditando(true)}
           />
           <Triade
@@ -259,12 +258,6 @@ export function FichaAvancoPage() {
           void carregar()
           notificarMudanca()
         }}
-      />
-      <ProgressLogModal
-        isOpen={anotando}
-        onClose={() => setAnotando(false)}
-        action={avanco}
-        onSaved={() => void carregar()}
       />
     </>
   )

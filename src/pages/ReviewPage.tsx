@@ -102,7 +102,7 @@ export const ReviewPage: React.FC = () => {
     return activeProjects.filter((p) => {
       const projActions = actions.filter((a) => a.project_id === p.id);
       return !projActions.some(
-        (a) => a.status === "pronta" || a.status === "em_andamento",
+        (a) => a.status === "pronta",
       );
     });
   }, [activeProjects, actions, isLoading, loadError]);
@@ -159,11 +159,7 @@ export const ReviewPage: React.FC = () => {
             hoje={referenceDate}
             timezone={ownerTimezone(user?.timezone)}
           />
-          <TempoDaSemana
-            actions={actions}
-            projects={projects}
-            hoje={referenceDate}
-          />
+          <TempoDaSemana />
           <OQueReavaliar actions={actions} hoje={referenceDate} />
         </>
       )}

@@ -34,7 +34,6 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
-import { calendarDayOrNull } from '@/lib/datetime'
 import { Wish } from '@/types/execution'
 import { wishService } from '@/services/wishService'
 import {
@@ -109,9 +108,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
       status: `${uid}-action-status`,
       waitingFor: `${uid}-action-waiting-for`,
       project: `${uid}-action-project`,
-      deadline: `${uid}-action-deadline`,
-      todaySelected: `${uid}-action-today-selected`,
-      todayHelp: `${uid}-action-today-help`,
       nextStep: `${uid}-action-next-step`,
       nextHelp: `${uid}-action-next-help`,
       responsibility: `${uid}-action-responsibility`,
@@ -125,9 +121,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   const [context, setContext] = useState<EntityContext>(defaultContext)
   const [projectId, setProjectId] = useState<string>(defaultProjectId || '')
   const [status, setStatus] = useState<ActionStatus>('pronta')
-  const [deadline, setDeadline] = useState('')
   const [isNextStep, setIsNextStep] = useState(false)
-  const [isTodaySelected, setIsTodaySelected] = useState(false)
   const [waitingFor, setWaitingFor] = useState('')
   // PEGADA — tipo do avanço (os seis tipos do método).
   const [kind, setKind] = useState<ActionKind>('acao')
@@ -207,9 +201,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         setContext(actionToEdit.context)
         setProjectId(actionToEdit.project_id || '')
         setStatus(actionToEdit.status)
-        setDeadline(actionToEdit.deadline || '')
         setIsNextStep(Boolean(actionToEdit.is_next_step))
-        setIsTodaySelected(Boolean(actionToEdit.is_today_selected))
         setWaitingFor(actionToEdit.waiting_for || '')
         setKind((actionToEdit.kind || 'acao') as ActionKind)
         setDescription(typeof actionToEdit.description === 'string' ? actionToEdit.description : '')
@@ -246,7 +238,6 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         setContext(defaultContext)
         setProjectId(defaultProjectId || '')
         setStatus('pronta')
-        setDeadline('')
         setIsNextStep(false)
         setIsTodaySelected(true)
         setWaitingFor('')
@@ -434,8 +425,9 @@ export const ActionModal: React.FC<ActionModalProps> = ({
         eligibility.ok && isSelectableForFocus({ status } as unknown as ActionItem, draftProject)
       const prevToday = Boolean(actionToEdit?.is_today_selected)
       const prevNext = Boolean(actionToEdit?.is_next_step)
-      let effToday = isTodaySelected || isNextStep
-      let effNext = isNextStep
+      let effToday = planned.date === hojeLocal
+      // O principal é sempre de hoje: com outra data, a escolha não vale.
+      let effNext = isNextStep && effToday
       // B1 — inelegibilidade bloqueia apenas ADIÇÃO de seleção nova. Retirada
       // explícita (desmarcar) é permitida mesmo quando a ação ficou inelegível:
       // não impedimos a edição de registros antigos por flags antigas.
@@ -584,17 +576,14 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             ? undefined
             : directWishId,
         status,
-        // FATIA P1C — dia-calendário puro: aceita só 'YYYY-MM-DD'; vazio/parcial
-        // NÃO cria prazo (sem parse de fuso que desloque o dia).
-        deadline: calendarDayOrNull(deadline),
         // FATIA 3C1 — omitir flags INALTERADOS na edição (não reenviar false que
         // dispararia clearAllNextSteps); na criação mantém defaults existentes.
+        // "Hoje" é a própria data (quando = hoje): só o principal é escolha.
         ...(omitUnchangedFocusFlags
-          ? {
-              ...(effNext !== prevNext ? { is_next_step: effNext } : {}),
-              ...(effToday !== prevToday ? { is_today_selected: effToday } : {}),
-            }
-          : { is_next_step: effNext, is_today_selected: effToday }),
+          ? effNext !== prevNext
+            ? { is_next_step: effNext }
+            : {}
+          : { is_next_step: effNext }),
         // FATIA 4B2 — strategy_id: ID nativo, ou '' explícito de Nenhuma/remoção;
         // sem pai, sempre '' (nunca leva vínculo ao sair do Resultado).
         strategy_id: projectId ? strategyId : '',
@@ -781,11 +770,12 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   useEffect(() => {
     if (isOpen) setMaisDetalhes(Boolean(actionToEdit))
   }, [isOpen, actionToEdit])
-  // Espera pede "de quem ou do quê": esse campo mora nos detalhes, então eles abrem.
-  useEffect(() => {
-    if (kind === 'espera') setMaisDetalhes(true)
-  }, [kind])
   const hojeLocal = todayInZone(ownerTimezone(user?.timezone))
+  const isTodaySelected = planned.date === hojeLocal
+  const setIsTodaySelected = (marcar: boolean) => {
+    if (marcar) planejarPara(hojeLocal)
+    else if (planned.date === hojeLocal) planejarPara('')
+  }
   const somaDias = (dia: string, n: number) => {
     const d = new Date(`${dia}T12:00:00Z`)
     d.setUTCDate(d.getUTCDate() + n)
@@ -795,6 +785,8 @@ export const ActionModal: React.FC<ActionModalProps> = ({
   // Domingo desta semana; se hoje já é sábado ou domingo, o da semana seguinte.
   const diaDaSemana = new Date(`${hojeLocal}T12:00:00Z`).getUTCDay()
   const fimDaSemana = somaDias(hojeLocal, diaDaSemana === 0 ? 7 : diaDaSemana === 6 ? 8 : 7 - diaDaSemana)
+  const outraData =
+    Boolean(planned.date) && planned.date !== hojeLocal && planned.date !== diaAmanha && planned.date !== fimDaSemana
   const planejarPara = (dia: string) => {
     setPlannedPendingInvalid(false)
     setPlannedError(null)
@@ -916,18 +908,19 @@ export const ActionModal: React.FC<ActionModalProps> = ({
 
           <div className="space-y-2">
             <p className="text-sm font-medium text-foreground">Quando?</p>
+            <p className="text-xs text-muted-foreground">O dia em que você pretende fazer. Sem data, fica guardado para Depois.</p>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quando">
               <button
                 type="button"
-                aria-pressed={isTodaySelected || isNextStep}
-                disabled={isNextStep}
+                aria-pressed={isTodaySelected}
                 onClick={() => {
                   const marcar = !isTodaySelected
                   if (marcar && !validateFocusChoice()) return
                   setFocusNotice(null)
                   setIsTodaySelected(marcar)
+                  if (!marcar) setIsNextStep(false)
                 }}
-                className={cn(CHIP, isTodaySelected || isNextStep ? CHIP_ON : CHIP_OFF)}
+                className={cn(CHIP, isTodaySelected ? CHIP_ON : CHIP_OFF)}
               >
                 Hoje
               </button>
@@ -949,18 +942,14 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               ))}
               <button
                 type="button"
-                aria-pressed={Boolean(planned.date) && planned.date !== diaAmanha && planned.date !== fimDaSemana}
+                aria-pressed={outraData}
                 onClick={() => setMaisDetalhes(true)}
                 className={cn(
                   CHIP,
-                  planned.date && planned.date !== diaAmanha && planned.date !== fimDaSemana
-                    ? CHIP_ON
-                    : CHIP_OFF,
+                  outraData ? CHIP_ON : CHIP_OFF,
                 )}
               >
-                {planned.date && planned.date !== diaAmanha && planned.date !== fimDaSemana
-                  ? formatCalendarDay(planned.date)
-                  : 'Data'}
+                {outraData ? formatCalendarDay(planned.date) : 'Outra data'}
               </button>
             </div>
           </div>
@@ -983,12 +972,8 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             <p className="text-xs text-muted-foreground">
               {
                 {
-                  acao: 'Algo a fazer. Conclui quando foi feito.',
-                  compromisso: 'Tem data, hora ou outra pessoa. Conclui quando aconteceu.',
-                  estudo: 'Aprender ou analisar. Conclui com a conclusão anotada.',
-                  reflexao: 'Uma pergunta ou decisão. Conclui com a decisão registrada.',
-                  ideia: 'Possibilidade não decidida. Conclui quando vira avanço ou é descartada.',
-                  espera: 'Depende de outra pessoa. Conclui quando você recebe o que aguardava.',
+                  acao: 'Algo a fazer: executar, estudar, decidir. Ao concluir, o app pergunta o que ficou.',
+                  compromisso: 'Tem dia e hora marcados com alguém. Conclui quando aconteceu.',
                 }[kind]
               }
             </p>
@@ -1003,7 +988,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             <span>
               Mais detalhes{' '}
               <span className="font-normal text-muted-foreground">
-                · descrição, prazo, situação
+                · nota, hora, situação
               </span>
             </span>
             <ChevronDown
@@ -1015,7 +1000,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
           <div className={cn('space-y-4', !maisDetalhes && 'hidden')}>
           <div className="space-y-2">
             <Label htmlFor={ids.description} className="text-sm font-medium text-foreground">
-              Descrição e notas (opcional)
+              Nota (opcional)
             </Label>
             <Textarea
               id={ids.description}
@@ -1062,10 +1047,8 @@ export const ActionModal: React.FC<ActionModalProps> = ({
               <Label htmlFor={ids.status} className="text-sm font-medium text-foreground">
                 Situação
               </Label>
-              {/* Quatro situações na tela; "em andamento" e "bloqueado" seguem
-                  guardados e aparecem como Aberto e Esperando. */}
               <Select
-                value={status === 'em_andamento' ? 'pronta' : status === 'bloqueada' ? 'aguardando' : status}
+                value={status}
                 onValueChange={(val) => setStatus(val as ActionStatus)}
               >
                 <SelectTrigger
@@ -1084,7 +1067,7 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             </div>
           </div>
 
-          {(status === 'aguardando' || status === 'bloqueada' || kind === 'espera') && (
+          {status === 'aguardando' && (
             <div className="space-y-1.5">
               <Label htmlFor={ids.waitingFor} className="text-sm font-medium text-foreground">
                 De quem ou do quê está esperando
@@ -1093,28 +1076,11 @@ export const ActionModal: React.FC<ActionModalProps> = ({
                 id={ids.waitingFor}
                 value={waitingFor}
                 onChange={(e) => setWaitingFor(e.target.value)}
-                placeholder={
-                  kind === 'espera'
-                    ? 'De quem ou do quê você está aguardando?'
-                    : 'Pelo que está aguardando?'
-                }
+                placeholder="Ex.: resposta da Ana, entrega do fornecedor"
                 className="border-input bg-card text-base text-foreground placeholder:text-muted-foreground sm:text-sm"
               />
             </div>
           )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor={ids.deadline} className="text-sm font-medium text-foreground">
-              Prazo factual (opcional)
-            </Label>
-            <Input
-              id={ids.deadline}
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="border-input bg-card text-base text-foreground tabular-nums sm:text-sm"
-            />
-          </div>
 
           {/* FATIA 5B1 — Planejamento (opcional): intenção local (dia/hora no
              fuso salvo, nunca instante; 00:00 explícita é válida; passado/
@@ -1243,40 +1209,13 @@ export const ActionModal: React.FC<ActionModalProps> = ({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <Label
-                  htmlFor={ids.todaySelected}
-                  className="block text-base font-medium text-foreground"
-                >
-                  Selecionar para Hoje
-                </Label>
-                <span id={ids.todayHelp} className="text-sm text-muted-foreground">
-                  Coloca este avanço entre os poucos de Hoje
-                </span>
-              </div>
-              <Switch
-                id={ids.todaySelected}
-                aria-describedby={ids.todayHelp}
-                checked={isTodaySelected || isNextStep}
-                disabled={isNextStep}
-                onCheckedChange={(checked) => {
-                  // Retirada explícita (desmarcar) continua permitida; nova
-                  // seleção passa pela validação de elegibilidade.
-                  if (checked && !validateFocusChoice()) return
-                  setFocusNotice(null)
-                  setIsTodaySelected(checked)
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <Label
                   htmlFor={ids.nextStep}
                   className="block text-base font-medium text-foreground"
                 >
-                  Próximo avanço único
+                  Avanço principal de hoje
                 </Label>
                 <span id={ids.nextHelp} className="text-sm text-muted-foreground">
-                  Destaque central de Hoje (escolha explícita por você)
+                  O que mais aproxima um resultado seu hoje. Vale só no dia.
                 </span>
               </div>
               <Switch

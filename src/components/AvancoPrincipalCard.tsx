@@ -18,7 +18,8 @@ interface AvancoHoje {
   tipo: string
   tipo_nome: string
   contexto: string
-  prazo?: string
+  quando?: string
+  hora?: string
   fio: {
     frase: string
     sem_fio?: boolean
@@ -33,7 +34,6 @@ interface FioDeHoje {
   proposito?: string
   principal: AvancoHoje | null
   compromissos: AvancoHoje[]
-  vencendo: AvancoHoje[]
   para_hoje: AvancoHoje[]
   capturas_pendentes: number
   propostas_pendentes: number
@@ -93,20 +93,20 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
 
   const noContexto = (a: AvancoHoje) => contextFilter === 'todos' || a.contexto === contextFilter
   const principal = dados.principal && noContexto(dados.principal) ? dados.principal : null
-  const candidatos = [...dados.compromissos, ...dados.vencendo, ...dados.para_hoje]
+  const candidatos = [...dados.compromissos, ...dados.para_hoje]
     .filter(noContexto)
     .slice(0, 5)
 
   return (
     <section aria-label="Avanço principal" className="space-y-3">
       {/* Passo 1 da escolha do dia: entra primeiro o que já está marcado. */}
-      {(dados.compromissos.length > 0 || dados.vencendo.length > 0) && (
+      {dados.compromissos.length > 0 && (
         <div className="rounded-2xl border border-border bg-card px-4 py-3" data-marcados-hoje>
           <p className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
             Já marcado para hoje
           </p>
           <ul className="mt-1">
-            {[...dados.compromissos, ...dados.vencendo].map((a) => (
+            {dados.compromissos.map((a) => (
               <li key={a.id}>
                 <Link
                   to={`/mapa/avanco/${encodeURIComponent(a.id)}`}
@@ -114,11 +114,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                 >
                   <span className="min-w-0 break-words">{a.titulo}</span>
                   <span className="shrink-0 text-[13px] text-muted-foreground">
-                    {a.tipo_nome === 'Compromisso'
-                      ? 'compromisso'
-                      : a.prazo && dados.data && a.prazo < dados.data
-                        ? 'venceu'
-                        : 'vence hoje'}
+                    {a.hora ? `às ${a.hora}` : 'compromisso'}
                   </span>
                 </Link>
               </li>

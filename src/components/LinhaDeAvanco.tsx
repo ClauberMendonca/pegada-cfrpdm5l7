@@ -19,7 +19,7 @@ interface Props {
 export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
   const feito = action.status === 'feita'
   const cancelado = action.status === 'cancelada'
-  const espera = action.status === 'aguardando' || action.status === 'bloqueada'
+  const espera = action.status === 'aguardando'
   const hoje = (action.is_today_selected || action.is_next_step) && !feito && !cancelado
   const tipo = (action.kind || 'acao') as ActionKind
   const repete = useRepeticao(action.recurrence_series_id, action.updated)

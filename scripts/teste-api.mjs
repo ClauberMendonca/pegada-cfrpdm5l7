@@ -828,6 +828,53 @@ async function main() {
     ['vontades', 'responsabilidades', 'livres'].every((k) => typeof bal[k] === 'number'),
     bal,
   )
+  // --- Painel de execução ---
+  // O dia de hoje é o do fuso da pessoa, dito pelo servidor (não o do relógio UTC do teste).
+  const hojeLa = (await op('ver_execucao')).json?.resultado?.hoje || emDias(0)
+  const la = (n) => new Date(Date.parse(hojeLa + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+  const pAntes = acharId((await op('criar_avanco', { titulo: 'Painel: sai antes', resultado_id: resId, quando: la(1) })).json?.resultado)
+  const pRemarcado = acharId((await op('criar_avanco', { titulo: 'Painel: remarcado', resultado_id: resId, quando: la(0) })).json?.resultado)
+  await op('editar_avanco', { avanco_id: pRemarcado, quando: la(3) })
+  await op('concluir_avanco', { avanco_id: pAntes, levou_minutos: 20 })
+  await op('concluir_avanco', { avanco_id: pRemarcado })
+  await op('criar_avanco', { titulo: 'Painel: ficou para trás', resultado_id: resId, quando: '2020-01-01' })
+  const exe = await op('ver_execucao', { dias: 30 })
+  const pe = exe.json?.resultado || {}
+  confere('ver a execução', exe.status === 200 && pe.periodo_dias === 30, exe)
+  confere('o painel conta os avanços entregues e quem executou', pe.entregue?.avancos >= 2 && pe.entregue.por_quem.pessoa >= 2, pe.entregue)
+  confere(
+    'no combinado compara com a primeira data: um antes, um no dia, um remarcado',
+    pe.no_combinado?.antes >= 1 && pe.no_combinado.no_dia >= 1 && pe.no_combinado.remarcados >= 1 && pe.no_combinado.percentual > 0,
+    pe.no_combinado,
+  )
+  confere('o painel soma o tempo dito ao concluir', pe.tempo?.total_minutos >= 20, pe.tempo)
+  const naLinha = (pe.resultados || []).find((r) => r.id === resId)
+  confere(
+    'o resultado ativo aparece na linha do tempo com as marcas dos avanços feitos',
+    !!naLinha && naLinha.feitos.length >= 2 && naLinha.estado === 'no_ritmo' && naLinha.abertos_com_data.some((a) => a.vencido),
+    naLinha,
+  )
+  confere(
+    'o que passou da data pede atenção, com os dias',
+    (pe.atencao?.passou_da_data?.avancos || []).some((a) => a.titulo === 'Painel: ficou para trás' && a.dias > 365),
+    pe.atencao?.passou_da_data,
+  )
+  confere(
+    'cada responsabilidade vem com a faixa de 12 semanas e um estado',
+    Array.isArray(pe.responsabilidades) && pe.responsabilidades.every((r) => r.semanas.length === 12 && ['em_dia', 'esfriando', 'sem_cuidado'].includes(r.estado)),
+    pe.responsabilidades,
+  )
+  const alc = await op('decidir_resultado', { resultado_id: resId, decisao: 'alcancado' })
+  const exe2 = (await op('ver_execucao', { dias: 7 })).json?.resultado || {}
+  const alcancado = (exe2.entregue?.resultados_alcancados || []).find((r) => r.id === resId)
+  confere('resultado alcançado entra no painel com o dia e a folga contra o prazo', alc.status === 200 && !!alcancado && alcancado.alcancado_em === exe2.hoje, exe2.entregue)
+  const reabre = await op('decidir_resultado', { resultado_id: resId, decisao: 'sigo' })
+  const exe3 = (await op('ver_execucao', { dias: 7 })).json?.resultado || {}
+  confere(
+    'resultado reaberto sai dos alcançados e volta para a linha do tempo',
+    reabre.status === 200 && !(exe3.entregue?.resultados_alcancados || []).some((r) => r.id === resId) && (exe3.resultados || []).some((r) => r.id === resId),
+    exe3.entregue,
+  )
   const listAv = await op('listar_avancos', { resultado_id: resId })
   confere('listar avanços do resultado', listAv.status === 200, listAv)
 

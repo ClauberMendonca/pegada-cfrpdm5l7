@@ -1,0 +1,74 @@
+/**
+ * Regras do Painel de execução: como o Pegada conta o que foi entregue.
+ * Funções puras (sem banco), para o servidor e para os testes.
+ */
+
+/** Semanas mostradas na faixa de cada Responsabilidade. */
+export const SEMANAS_DA_FAIXA = 12
+/** Sem avanço feito há mais do que isto, o Resultado está parado. */
+export const DIAS_PARADO = 14
+/** Avanço aberto e sem data há mais do que isto está esquecido. */
+export const DIAS_ESQUECIDO = 14
+/** Prazo de Resultado dentro desta janela, sem nada feito, pede atenção. */
+export const DIAS_DE_PRAZO_PERTO = 90
+
+export type Pontualidade = 'antes' | 'no_dia' | 'depois' | 'sem_data'
+export type EstadoDoResultado = 'no_ritmo' | 'parado' | 'sem_inicio' | 'sem_avanco' | 'passou_do_prazo'
+export type EstadoDaResponsabilidade = 'em_dia' | 'esfriando' | 'sem_cuidado'
+
+function emDias(dia: string): number {
+  const p = dia.slice(0, 10).split('-').map(Number)
+  return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000)
+}
+
+/** Quantos dias vão de `de` até `ate` (AAAA-MM-DD). Negativo se `ate` vem antes. */
+export function diasEntre(de: string, ate: string): number {
+  return emDias(ate) - emDias(de)
+}
+
+/** O avanço saiu antes, no dia ou depois do que foi combinado primeiro? */
+export function pontualidade(feitoEm: string, combinado: string): Pontualidade {
+  if (!combinado) return 'sem_data'
+  const d = diasEntre(combinado, feitoEm)
+  return d < 0 ? 'antes' : d === 0 ? 'no_dia' : 'depois'
+}
+
+/**
+ * Como anda um Resultado ativo. Não há porcentagem: ninguém sabe de antemão
+ * quantos avanços um Resultado pede. O que se sabe é o ritmo contra o prazo.
+ */
+export function estadoDoResultado(r: {
+  prazo: string
+  hoje: string
+  feitos: number
+  abertos: number
+  /** dias desde o último avanço feito; null se nenhum */
+  diasParado: number | null
+}): EstadoDoResultado {
+  if (r.prazo && r.prazo < r.hoje) return 'passou_do_prazo'
+  if (r.feitos === 0) return r.abertos === 0 ? 'sem_avanco' : 'sem_inicio'
+  if (r.diasParado !== null && r.diasParado > DIAS_PARADO) return 'parado'
+  return 'no_ritmo'
+}
+
+/** Uma Responsabilidade está em dia quando foi cuidada nas duas últimas semanas. */
+export function estadoDaResponsabilidade(diasDesdeOUltimo: number | null): EstadoDaResponsabilidade {
+  if (diasDesdeOUltimo === null || diasDesdeOUltimo >= 28) return 'sem_cuidado'
+  return diasDesdeOUltimo >= 14 ? 'esfriando' : 'em_dia'
+}
+
+/**
+ * Em qual quadrinho da faixa cai um dia: 0 é a semana mais antiga e
+ * SEMANAS_DA_FAIXA - 1 são os últimos 7 dias. -1 se ficou fora da faixa.
+ */
+export function semanaDaFaixa(dia: string, hoje: string): number {
+  const atras = diasEntre(dia, hoje)
+  if (atras < 0) return -1
+  const i = SEMANAS_DA_FAIXA - 1 - Math.floor(atras / 7)
+  return i < 0 ? -1 : i
+}
+
+/** Porcentagem inteira; 0 quando não há total. */
+export function porCento(parte: number, total: number): number {
+  return total > 0 ? Math.round((parte * 100) / total) : 0
+}

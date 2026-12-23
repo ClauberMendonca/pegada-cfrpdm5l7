@@ -926,10 +926,10 @@ async function main() {
   const ensina = await chamar(agToken, 'explicar', { conceito: 'resultado' })
   confere('explicar devolve o conceito com exemplos da própria pessoa', !ensina.erro && !!ensina.dados?.resultado?.o_que_e && ensina.dados?.resultado?.da_pessoa?.length > 0, ensina)
   const todosConceitos = await chamar(agToken, 'explicar', {})
-  confere('explicar sem conceito lista todos', !todosConceitos.erro && todosConceitos.dados?.resultado?.conceitos?.length === 11, todosConceitos)
+  confere('explicar sem conceito lista todos', !todosConceitos.erro && todosConceitos.dados?.resultado?.conceitos?.length === 12, todosConceitos)
   const manual = await chamar(agToken, 'ver_manual')
   const mz = manual.dados?.resultado
-  confere('ver_manual traz método, conceitos, roteiros, situações e o app', !manual.erro && mz?.metodo?.length > 5 && Object.keys(mz?.conceitos || {}).length === 11 && Object.keys(mz?.roteiros || {}).length === 4 && mz?.situacoes?.length > 8 && mz?.app?.lugares?.length === 4, manual)
+  confere('ver_manual traz método, conceitos, roteiros, situações e o app', !manual.erro && mz?.metodo?.length > 5 && Object.keys(mz?.conceitos || {}).length === 12 && Object.keys(mz?.roteiros || {}).length === 7 && mz?.situacoes?.length > 8 && mz?.app?.lugares?.length === 4, manual)
   confere('ver_manual dá o endereço das telas', /^http.*\/mapa$/.test(mz?.app?.lugares?.[1]?.endereco || ''), mz?.app?.lugares)
   confere('MCP: ver_guia está entre as ferramentas', tools.some((x) => x.name === 'ver_guia'))
 
@@ -1027,6 +1027,81 @@ async function main() {
   const conclLer = await chamar(exToken, 'concluir_avanco', { avanco_id: avLerId, rastro: 'Gostei do começo.', _executado_por: 'pessoa', _origem: 'pessoa_disse' })
   const evConcl = await http('GET', '/api/collections/audit_events/records/' + conclLer.dados?.evento_id, { token: t })
   confere('concluir registra quem executou o trabalho', !conclLer.erro && evConcl.json?.executado_por === 'pessoa', evConcl)
+
+  // --- O agente guia a configuração: escada, resultado e rodada ---
+  const rotEscada = await chamar(exToken, 'ver_roteiro', { momento: 'escada' })
+  confere('roteiro da escada traz passos, lacunas, o mapa resumido e a Caixa', !rotEscada.erro && rotEscada.dados?.resultado?.passos?.length >= 6 && Array.isArray(rotEscada.dados?.resultado?.lacunas) && Array.isArray(rotEscada.dados?.resultado?.mapa?.vontades) && typeof rotEscada.dados?.resultado?.capturas_pendentes === 'number', rotEscada)
+  const rotRes = await chamar(exToken, 'ver_roteiro', { momento: 'resultado' })
+  confere('roteiro do resultado traz as origens e quantos estão em movimento', !rotRes.erro && Array.isArray(rotRes.dados?.resultado?.origens?.vontades) && rotRes.dados?.resultado?.em_movimento?.limite === 7, rotRes)
+  const resVago = await chamar(exToken, 'criar_resultado', { titulo: 'Melhorar a leitura', prazo: emDias(900), _origem: 'pessoa_disse' })
+  const rodId = resVago.dados?.resultado?.resultado_id
+  confere('resultado de prazo longo entra inteiro e volta com as perguntas de forma', !resVago.erro && !!rodId && resVago.dados?.resultado?.perguntas?.length === 3 && /verbo/.test(resVago.dados?.resultado?.perguntas?.[0] || ''), resVago)
+  await chamar(exToken, 'editar_resultado', { resultado_id: rodId, titulo: 'Doze livros lidos', como_sei: 'Doze títulos na lista de lidos.', vontade_id: vLerId, _origem: 'pessoa_disse' })
+  const mapaRod = await chamar(exToken, 'ver_mapa')
+  const lac = mapaRod.dados?.resultado?.lacunas || []
+  confere('mapa aponta o resultado sem avanço como primeira lacuna, com a frase para o agente', lac[0]?.tipo === 'resultado_sem_avanco' && lac.some((l) => l.id === rodId && /rodada/.test(l.diga_ao_agente)) && !lac.some((l) => l.id === rodId && l.tipo === 'resultado_sem_como_sei'), lac)
+  const emMovAntes = mapaRod.dados?.resultado?.resultados_em_movimento
+  const verRod = await chamar(exToken, 'ver_rodada', { resultado_id: rodId })
+  confere('ver_rodada: primeira rodada, cabem cinco, com os passos e os dias até o prazo', !verRod.erro && verRod.dados?.resultado?.pode_propor === true && verRod.dados?.resultado?.cabem === 5 && verRod.dados?.resultado?.passos?.length >= 5 && verRod.dados?.resultado?.dias_ate_o_prazo >= 899, verRod)
+  const seis = await chamar(exToken, 'criar_rodada', { resultado_id: rodId, proxima_parada: 'x', avancos: [1, 2, 3, 4, 5, 6].map((n) => ({ titulo: 'Passo ' + n })) })
+  confere('rodada com seis avanços é recusada', seis.erro && /RODADA_TAMANHO/.test(seis.texto || ''), seis)
+  const rod = await chamar(exToken, 'criar_rodada', {
+    resultado_id: rodId,
+    proxima_parada: 'Três primeiros livros escolhidos e o primeiro lido',
+    avancos: [
+      { titulo: 'Escolher os três primeiros livros', para_hoje: true },
+      { titulo: 'Ler o primeiro livro', tipo: 'estudo' },
+      { titulo: 'Receber a indicação da Ana', aguardando: 'Ana', cobrar_em: emDias(3) },
+    ],
+  })
+  const rodIds = rod.dados?.resultado?.avanco_ids || []
+  confere('criar_rodada grava a parada e os três avanços em um evento só', !rod.erro && rodIds.length === 3 && !!rod.dados?.evento_id, rod)
+  const evRod = await http('GET', '/api/collections/audit_events/records/' + rod.dados?.evento_id, { token: t })
+  confere('o evento da rodada pertence ao resultado e guarda as quatro mudanças', evRod.json?.project_id === rodId && evRod.json?.changes?.length === 4, evRod)
+  const mapaRod2 = await chamar(exToken, 'ver_mapa')
+  const rNoMapa = (mapaRod2.dados?.resultado?.resultados || []).find((r) => r.id === rodId)
+  confere('mapa mostra a próxima parada, conta o resultado em movimento e fecha a lacuna', rNoMapa?.proxima_parada === 'Três primeiros livros escolhidos e o primeiro lido' && rNoMapa?.avancos_abertos === 3 && mapaRod2.dados?.resultado?.resultados_em_movimento === emMovAntes + 1 && !(mapaRod2.dados?.resultado?.lacunas || []).some((l) => l.id === rodId), mapaRod2)
+  const verRod2 = await chamar(exToken, 'ver_rodada', { resultado_id: rodId })
+  confere('com três abertos, ver_rodada diz para não propor mais e lista a espera', verRod2.dados?.resultado?.pode_propor === false && verRod2.dados?.resultado?.cabem === 0 && verRod2.dados?.resultado?.esperando?.[0]?.aguardando === 'Ana', verRod2)
+  const rodDeNovo = await chamar(exToken, 'criar_rodada', { resultado_id: rodId, proxima_parada: 'Outra', avancos: [{ titulo: 'Mais um' }] })
+  confere('rodada nova é recusada enquanto a atual está aberta', rodDeNovo.erro && /RODADA_ABERTA/.test(rodDeNovo.texto || ''), rodDeNovo)
+  await chamar(exToken, 'criar_avanco', { titulo: 'Quarto', tipo: 'acao', resultado_id: rodId, _origem: 'agente_deduziu' })
+  await chamar(exToken, 'criar_avanco', { titulo: 'Quinto', tipo: 'acao', resultado_id: rodId, _origem: 'agente_deduziu' })
+  const sexto = await chamar(exToken, 'criar_avanco', { titulo: 'Sexto', tipo: 'acao', resultado_id: rodId, _origem: 'agente_deduziu' })
+  confere('sexto avanço por ideia do agente é recusado', sexto.erro && /RODADA_CHEIA/.test(sexto.texto || ''), sexto)
+  const sextoPedido = await chamar(exToken, 'criar_avanco', { titulo: 'Sexto, a pedido', tipo: 'acao', resultado_id: rodId, _origem: 'pessoa_disse' })
+  confere('o que a pessoa pediu entra mesmo com a rodada cheia', !sextoPedido.erro, sextoPedido)
+  const sextoApp = await op('criar_avanco', { titulo: 'Sétimo, pelo app', tipo: 'acao', resultado_id: rodId })
+  confere('a pessoa, no app, não tem limite de rodada', sextoApp.status === 200, sextoApp)
+  const abertosRod = (await chamar(exToken, 'ver_rodada', { resultado_id: rodId })).dados?.resultado?.abertos || []
+  let ultimo = null
+  for (const a of abertosRod.slice(0, abertosRod.length - 1))
+    ultimo = await chamar(exToken, 'concluir_avanco', { avanco_id: a.id, rastro: 'Feito.', _executado_por: 'pessoa' })
+  confere('ao concluir o penúltimo, a resposta avisa que a rodada está no fim', ultimo?.dados?.resultado?.rodada?.no_fim === true && ultimo?.dados?.resultado?.rodada?.abertos === 1 && /ver_rodada/.test(ultimo?.dados?.resultado?.rodada?.proximo_passo || ''), ultimo)
+  const verRod3 = await chamar(exToken, 'ver_rodada', { resultado_id: rodId })
+  confere('rodada seguinte: pode propor e traz o que foi feito com as notas', verRod3.dados?.resultado?.pode_propor === true && verRod3.dados?.resultado?.cabem === 4 && verRod3.dados?.resultado?.feitos?.length >= 5 && verRod3.dados?.resultado?.feitos?.[0]?.rastro === 'Feito.', verRod3)
+  const rodB = await chamar(exToken, 'criar_rodada', { resultado_id: rodId, proxima_parada: 'Segundo livro lido', avancos: [{ titulo: 'Ler o segundo livro' }] })
+  const desfazRod = await chamar(exToken, 'desfazer', { evento_id: rodB.dados?.evento_id })
+  const verRod4 = await chamar(exToken, 'ver_rodada', { resultado_id: rodId })
+  confere('desfazer a rodada tira os avanços e devolve a parada anterior', !rodB.erro && !desfazRod.erro && verRod4.dados?.resultado?.abertos?.length === 1 && verRod4.dados?.resultado?.resultado?.proxima_parada === 'Três primeiros livros escolhidos e o primeiro lido', verRod4)
+
+  // Limite de atenção: conta só o que está em movimento e vira pergunta.
+  let emMov = (await chamar(exToken, 'ver_mapa')).dados?.resultado?.resultados_em_movimento
+  const parado = await chamar(exToken, 'criar_resultado', { titulo: 'Resultado longo parado', prazo: emDias(1500), como_sei: 'x', vontade_id: vLerId, _origem: 'pessoa_disse' })
+  const emMovComParado = (await chamar(exToken, 'ver_mapa')).dados?.resultado?.resultados_em_movimento
+  confere('resultado ativo sem avanço aberto não conta no limite', !parado.erro && emMovComParado === emMov, { emMov, emMovComParado })
+  let barrou = null
+  for (let i = 0; i < 9 && !barrou; i++) {
+    const novo = await chamar(exToken, 'criar_resultado', { titulo: 'Em movimento ' + i, prazo: emDias(30), como_sei: 'x', vontade_id: vLerId, _origem: 'pessoa_disse' })
+    if (novo.erro) barrou = novo
+    else await chamar(exToken, 'criar_avanco', { titulo: 'Passo de ' + i, tipo: 'acao', resultado_id: novo.dados?.resultado?.resultado_id, _origem: 'pessoa_disse' })
+  }
+  emMov = (await chamar(exToken, 'ver_mapa')).dados?.resultado?.resultados_em_movimento
+  confere('com sete em movimento, o agente recebe a pergunta em vez de criar', emMov === 7 && barrou && /LIMITE_RESULTADOS/.test(barrou.texto || '') && /cede atenção/.test(barrou.texto || ''), { emMov, barrou })
+  const oitavo = await chamar(exToken, 'criar_resultado', { titulo: 'Oitavo, por escolha', prazo: emDias(30), como_sei: 'x', vontade_id: vLerId, acima_do_limite: true, _origem: 'pessoa_disse' })
+  confere('se a pessoa quer manter todos, o oitavo entra com aviso', !oitavo.erro && /por escolha da pessoa/.test(oitavo.dados?.resultado?.aviso || ''), oitavo)
+  const nonoApp = await op('criar_resultado', { titulo: 'Nono, pelo app', prazo: emDias(30) })
+  confere('no app a pessoa não é barrada: recebe o aviso', nonoApp.status === 200 && /em movimento/.test(nonoApp.json?.resultado?.aviso || ''), nonoApp)
 
   const espAg = await chamar(exToken, 'criar_avanco', { titulo: 'Retorno do fornecedor', tipo: 'espera', aguardando: 'Fornecedor' })
   const espAgId = espAg.dados?.resultado?.avanco_id

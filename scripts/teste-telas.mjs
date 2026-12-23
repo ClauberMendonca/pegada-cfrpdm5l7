@@ -318,7 +318,7 @@ await passo('Hoje: escolher, linha e fechar o dia', async () => {
   const linha = tambem.locator('[data-linha-de-hoje]').first()
   await linha.getByRole('button', { name: /^Opções: / }).click()
   const acoes = await linha.locator('[data-acoes-da-linha]').innerText()
-  confere('a linha aberta mostra três ações', /Deixar para depois/.test(acoes) && /Estou esperando alguém/.test(acoes) && /Abrir/.test(acoes), acoes)
+  confere('a linha aberta mostra as ações de um toque', /Amanhã/.test(acoes) && /Esperando/.test(acoes) && /Depois/.test(acoes) && /Repetir todo dia/.test(acoes) && /Abrir/.test(acoes), acoes)
   await linha.getByRole('button', { name: /^Opções: / }).click()
   await botao('Fechar o dia').click()
   const fechar = page.locator('[data-fechar-o-dia]')

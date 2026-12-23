@@ -35,6 +35,13 @@ interface FioDeHoje {
   principal: AvancoHoje | null
   compromissos: AvancoHoje[]
   para_hoje: AvancoHoje[]
+  /** Sem principal: o próximo passo de cada Resultado ativo. */
+  candidatos_a_principal?: {
+    resultado_id: string
+    resultado: string
+    prazo: string | null
+    avanco: AvancoHoje | null
+  }[]
   capturas_pendentes: number
   propostas_pendentes: number
 }
@@ -93,8 +100,12 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
 
   const noContexto = (a: AvancoHoje) => contextFilter === 'todos' || a.contexto === contextFilter
   const principal = dados.principal && noContexto(dados.principal) ? dados.principal : null
+  // Primeiro o próximo passo de cada Resultado ativo; depois o que já é de hoje.
+  const dosResultados = (dados.candidatos_a_principal ?? []).filter((c) => !c.avanco || noContexto(c.avanco))
+  const jaOferecidos = new Set(dosResultados.map((c) => c.avanco?.id).filter(Boolean))
   const candidatos = [...dados.compromissos, ...dados.para_hoje]
     .filter(noContexto)
+    .filter((a) => !jaOferecidos.has(a.id))
     .slice(0, 5)
 
   return (
@@ -174,6 +185,49 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
             <h2 className="mt-2 text-2xl font-semibold leading-tight">
               Qual avanço mais aproxima um resultado seu hoje?
             </h2>
+            {dosResultados.length > 0 && (
+              <div className="mt-4" data-proximo-de-cada-resultado>
+                <p className="px-3 text-[13px]" style={MUTED}>
+                  O próximo passo de cada resultado
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {dosResultados.map((c) => (
+                    <li key={c.resultado_id}>
+                      {c.avanco ? (
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() => executar(() => actionService.setAsNextStep(c.avanco!.id))}
+                          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-base">{c.avanco.titulo}</span>
+                            <span className="truncate text-[13px]" style={MUTED}>
+                              {c.resultado}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[13px]" style={MUTED}>
+                            Escolher
+                          </span>
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/mapa/resultado/${encodeURIComponent(c.resultado_id)}`}
+                          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-200 hover:bg-secondary"
+                        >
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-base">{c.resultado}</span>
+                            <span className="truncate text-[13px]" style={MUTED}>
+                              Sem próximo passo. Toque para definir um.
+                            </span>
+                          </span>
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {candidatos.length > 0 ? (
               <ul className="mt-4 space-y-1">
                 {candidatos.map((a) => (
@@ -192,7 +246,7 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : dosResultados.length > 0 ? null : (
               <p className="mt-3 text-[15px]" style={MUTED}>
                 Nada escolhido para hoje ainda.{' '}
                 <button

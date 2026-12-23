@@ -49,6 +49,7 @@ export interface MapaResultado {
   prazo: string
   status: string
   contexto: string
+  proxima_parada?: string
   responsabilidade_id: string | null
   vontade_id?: string | null
   estrategias: MapaEstrategia[]
@@ -77,6 +78,17 @@ export interface Mapa {
   resultados: MapaResultado[]
   avancos_livres?: MapaAvanco[]
   limite_resultados_ativos: number
+  resultados_em_movimento?: number
+  lacunas?: MapaLacuna[]
+}
+/** O que falta na escada, com a frase que a pessoa diz ao agente para fechar. */
+interface MapaLacuna {
+  tipo: string
+  elemento: 'resultado' | 'vontade' | 'responsabilidade' | 'proposito'
+  id: string
+  titulo: string
+  falta: string
+  diga_ao_agente: string
 }
 
 // O Mapa lembra, neste aparelho, o que a pessoa deixou aberto.
@@ -245,6 +257,69 @@ function Avancos({ itens, c }: { itens: MapaAvanco[]; c: Ctx }) {
   )
 }
 
+const FICHA_DA_LACUNA: Record<MapaLacuna['elemento'], (id: string) => string> = {
+  resultado: fichaDoResultado,
+  vontade: fichaDaVontade,
+  responsabilidade: fichaDaResponsabilidade,
+  proposito: () => '/mapa/proposito',
+}
+
+/**
+ * O que falta na escada. Mostra poucas por vez, na ordem em que o agente as
+ * fecharia, com a frase pronta para dizer a ele. Sem lacunas, não aparece.
+ */
+function OQueFalta({ lacunas }: { lacunas: MapaLacuna[] }) {
+  const [todas, setTodas] = useState(false)
+  if (lacunas.length === 0) return null
+  const visiveis = todas ? lacunas : lacunas.slice(0, 3)
+  const copiar = async (frase: string) => {
+    try {
+      await navigator.clipboard.writeText(frase)
+      toast.success('Frase copiada. Cole na conversa com o agente.')
+    } catch {
+      toast.error('Não deu para copiar. Selecione a frase e copie.')
+    }
+  }
+  return (
+    <section aria-labelledby="o-que-falta" className="rounded-2xl border border-ion bg-ion-suave p-4" data-lacunas>
+      <h2 id="o-que-falta" className="text-[15px] font-semibold text-foreground">
+        O que falta na escada <span className="font-normal text-muted-foreground">({lacunas.length})</span>
+      </h2>
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        Uma de cada vez. Diga a frase ao agente e ele propõe; você só aprova.
+      </p>
+      <ul className="mt-3 flex flex-col gap-3">
+        {visiveis.map((l) => (
+          <li key={l.tipo + l.id} data-lacuna={l.tipo}>
+            <Link to={FICHA_DA_LACUNA[l.elemento](l.id)} className={cn('text-sm font-medium text-foreground underline-offset-4 hover:underline', FOCO)}>
+              {l.titulo}
+            </Link>
+            <span className="text-sm text-muted-foreground"> · {l.falta}</span>
+            <button
+              type="button"
+              onClick={() => copiar(l.diga_ao_agente)}
+              aria-label={`Copiar a frase: ${l.diga_ao_agente}`}
+              className={cn('mt-1 block min-h-9 rounded-md text-left text-[13px] text-ion-tinta hover:underline', FOCO)}
+            >
+              “{l.diga_ao_agente}” · copiar
+            </button>
+          </li>
+        ))}
+      </ul>
+      {lacunas.length > 3 && (
+        <button
+          type="button"
+          onClick={() => setTodas((v) => !v)}
+          aria-expanded={todas}
+          className={cn('mt-3 min-h-9 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground', FOCO)}
+        >
+          {todas ? 'Mostrar só as três primeiras' : `Ver as ${lacunas.length}`}
+        </button>
+      )}
+    </section>
+  )
+}
+
 function Resultado({ r, c }: { r: MapaResultado; c: Ctx }) {
   const ativo = r.status === 'ativo'
   const id = `resultado:${r.id}`
@@ -265,8 +340,10 @@ function Resultado({ r, c }: { r: MapaResultado; c: Ctx }) {
     : !r.prazo
       ? 'Sem prazo. Abra para marcar a data.'
       : r.avancos_abertos === 0
-        ? 'Sem avanço aberto. Qual é o próximo passo?'
-        : ''
+        ? 'Sem avanço aberto. Peça ao agente a próxima rodada, ou guarde em Depois.'
+        : r.proxima_parada
+          ? `Próxima parada: ${r.proxima_parada}`
+          : ''
   return (
     <li data-resultado={r.id}>
       <div className="flex items-start gap-1">
@@ -715,8 +792,8 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
         </h1>
         {!compacta && (
           <p className="mt-1 text-[15px] text-muted-foreground">
-            Do seu porquê até o próximo passo. {visao.ativos} de {mapa.limite_resultados_ativos} resultados
-            ativos.
+            Do seu porquê até o próximo passo. {mapa.resultados_em_movimento ?? visao.ativos} de{' '}
+            {mapa.limite_resultados_ativos} resultados em movimento.
           </p>
         )}
         </div>
@@ -784,6 +861,8 @@ export function ArvoreDoMapa({ compacta = false }: { compacta?: boolean }) {
           <p className="mt-2 text-[17px] font-semibold underline underline-offset-4">Escreva o seu propósito</p>
         )}
       </Link>
+
+      {!compacta && <OQueFalta lacunas={mapa.lacunas ?? []} />}
 
       <Ramo id="vontades" nome="Vontades" explicacao="O que você quer construir. Se largar, ninguém cobra." c={c}>
         {visao.vontades.length === 0 && (

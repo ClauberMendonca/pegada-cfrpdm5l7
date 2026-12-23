@@ -115,6 +115,8 @@ export interface Project {
   context: EntityContext
   status: ProjectStatus
   completion_condition?: string // condição de término
+  /** Próxima parada: até onde a rodada de avanços em curso leva, em uma linha. */
+  next_stop?: string
   deadline?: string // YYYY-MM-DD
   // NUMERAÇÃO PERMANENTE: número do banco (migration 0009); ausente/0 = indisponível.
   sequence_number?: number

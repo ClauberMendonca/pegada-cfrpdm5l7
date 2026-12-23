@@ -668,6 +668,7 @@ function pegadaRota(e) {
       titulo: r.getString('title'),
       prazo: r.getString('deadline'),
       como_sei: r.getString('completion_condition'),
+      proxima_parada: r.getString('next_stop'),
       status: r.getString('status'),
       contexto: r.getString('context'),
       responsabilidade_id: respId || null,
@@ -935,32 +936,160 @@ function pegadaRota(e) {
     return out
   }
 
-  function checkActiveLimit(app, userId, exceptId) {
-    var active = app.findRecordsByFilter(
-      'projects',
-      "user_id = {:u} && status = 'ativo'",
+  // Um resultado está em movimento quando é ativo e tem ao menos um avanço
+  // aberto. O limite do método conta só esses: é um limite de atenção, não de
+  // duração. Resultado longo sem rodada aberta fica em Depois e não ocupa vaga.
+  function abertosPorResultado(app, userId) {
+    var open = app.findRecordsByFilter(
+      'actions',
+      "user_id = {:u} && project_id != '' && status != 'feita' && status != 'cancelada'",
       '',
       0,
       0,
-      {
-        u: userId,
-      },
+      { u: userId },
     )
+    var by = {}
+    for (var i = 0; i < open.length; i++) {
+      var pid = open[i].getString('project_id')
+      by[pid] = (by[pid] || 0) + 1
+    }
+    return by
+  }
+
+  function resultadosEmMovimento(app, userId, exceptId) {
+    var active = app.findRecordsByFilter('projects', "user_id = {:u} && status = 'ativo'", '', 0, 0, {
+      u: userId,
+    })
+    var by = abertosPorResultado(app, userId)
     var n = 0
-    for (var i = 0; i < active.length; i++) if (active[i].id !== exceptId) n++
+    for (var i = 0; i < active.length; i++) if (active[i].id !== exceptId && by[active[i].id]) n++
+    return n
+  }
+
+  // O limite é uma pergunta, não uma recusa. Para o agente, a primeira chamada
+  // volta com a pergunta a fazer; se a pessoa quiser manter todos, ele repete
+  // com acima_do_limite=true. No app quem age é a própria pessoa: vai o aviso.
+  function checkActiveLimit(ctx, exceptId, ciente) {
+    var n = resultadosEmMovimento(ctx.app, ctx.userId, exceptId)
     if (n >= MAX_ACTIVE_RESULTS) {
-      throw rule(
-        'LIMITE_RESULTADOS',
-        'Já existem ' +
-          n +
-          ' resultados ativos. O método sugere de 5 a 7. ' +
-          'Conclua, abandone ou mova um para a lista de futuros antes de ativar outro, ' +
-          "ou crie este com situacao 'futuro'.",
-      )
+      var texto =
+        'Já existem ' + n + ' resultados em movimento (ativos e com avanço aberto). O método sugere até ' +
+        MAX_ACTIVE_RESULTS + ', para a atenção dar conta.'
+      if (ctx.actor && ctx.actor.type === 'agente' && !ciente)
+        throw rule(
+          'LIMITE_RESULTADOS',
+          texto +
+            ' Pergunte à pessoa: "qual destes cede atenção agora?" e mova o escolhido para Depois ' +
+            "(decidir_resultado com decisao 'futuro'). Se ela quiser manter todos, repita esta chamada com " +
+            'acima_do_limite=true. Não decida por ela.',
+        )
+      return texto + ' Este entra mesmo assim, por escolha da pessoa.'
     }
     return n + 1 > SUGGESTED_ACTIVE_RESULTS
-      ? 'Você está com ' + (n + 1) + ' resultados ativos, perto do limite de 7.'
+      ? 'Com este são ' + (n + 1) + ' resultados em movimento, perto do limite de ' + MAX_ACTIVE_RESULTS + '.'
       : ''
+  }
+
+  // O que falta na escada, em ordem de importância: primeiro o que trava a ação
+  // (resultado sem avanço), depois a forma, depois os degraus de cima. O agente
+  // oferece fechar uma por conversa; o Mapa mostra as mesmas, com a frase a dizer.
+  function lacunasDaEscada(m) {
+    var out = []
+    var meus = m.resultados.filter(function (v) {
+      return v.meu && v.status === 'ativo'
+    })
+    var i
+    for (i = 0; i < meus.length; i++)
+      if (!meus[i].avancos_abertos)
+        out.push({
+          tipo: 'resultado_sem_avanco',
+          elemento: 'resultado',
+          id: meus[i].id,
+          titulo: meus[i].titulo,
+          falta: meus[i].avancos_feitos
+            ? 'A rodada acabou e não há avanço aberto.'
+            : 'Ainda não tem nenhum avanço.',
+          diga_ao_agente: 'Monte a próxima rodada do resultado: ' + meus[i].titulo,
+          como_fechar:
+            'ver_rodada com este resultado_id e proponha a rodada. Se a pessoa não for mexer nele agora, ofereça guardar em Depois (decidir_resultado com futuro).',
+        })
+    for (i = 0; i < meus.length; i++)
+      // Uma lacuna por elemento: quem já entrou por falta de avanço não repete.
+      if (meus[i].avancos_abertos && !String(meus[i].como_sei || '').trim())
+        out.push({
+          tipo: 'resultado_sem_como_sei',
+          elemento: 'resultado',
+          id: meus[i].id,
+          titulo: meus[i].titulo,
+          falta: 'Não diz como saber que chegou.',
+          diga_ao_agente: 'Me ajude a escrever o como sei do resultado: ' + meus[i].titulo,
+          como_fechar: 'Ofereça um "como sei" verificável, espere o sim e grave com editar_resultado.',
+        })
+    var comResultado = { vontade: {}, responsabilidade: {} }
+    for (i = 0; i < m.resultados.length; i++) {
+      if (m.resultados[i].vontade_id) comResultado.vontade[m.resultados[i].vontade_id] = true
+      if (m.resultados[i].responsabilidade_id)
+        comResultado.responsabilidade[m.resultados[i].responsabilidade_id] = true
+    }
+    for (i = 0; i < m.vontades.length; i++) {
+      var w = m.vontades[i]
+      if (comResultado.vontade[w.id] || (m.comAvancoDireto.vontade[w.id] || []).length) continue
+      out.push({
+        tipo: 'vontade_sem_resultado',
+        elemento: 'vontade',
+        id: w.id,
+        titulo: w.getString('title'),
+        falta: 'Nenhum resultado nem avanço nasce dela.',
+        diga_ao_agente: 'Proponha um primeiro resultado para a vontade: ' + w.getString('title'),
+        como_fechar:
+          'ver_roteiro com momento "resultado". Se a pessoa não quiser mexer nela agora, tudo bem: Vontade pode esperar.',
+      })
+    }
+    for (i = 0; i < m.responsabilidades.length; i++) {
+      var r = m.responsabilidades[i]
+      if (String(r.getString('description') || '').trim()) continue
+      out.push({
+        tipo: 'responsabilidade_sem_padrao',
+        elemento: 'responsabilidade',
+        id: r.id,
+        titulo: r.getString('title'),
+        falta: 'Não diz o padrão a manter.',
+        diga_ao_agente: 'Me ajude a definir o padrão da responsabilidade: ' + r.getString('title'),
+        como_fechar:
+          'Pergunte "o que é isso estar de pé?", escreva o padrão em uma ou duas linhas, espere o sim e grave em descricao (editar_responsabilidade). Se houver algo que se repete, ofereça uma rotina (repetir_avanco).',
+      })
+    }
+    if (!m.proposito)
+      out.push({
+        tipo: 'sem_proposito',
+        elemento: 'proposito',
+        id: '',
+        titulo: 'Propósito',
+        falta: 'A frase do topo ainda não foi escrita.',
+        diga_ao_agente: 'Me ajude a escrever meu propósito',
+        como_fechar:
+          'Escreva duas ou três frases na forma "Eu existo para..., para que...", com as palavras da pessoa, e deixe ela escolher, misturar ou adiar (definir_proposito).',
+      })
+    return out
+  }
+
+  // O que falta para o resultado ficar na forma do método. Não impede gravar:
+  // volta como pergunta para o agente fazer à pessoa.
+  var INFINITIVO = /^[a-zà-ú]{3,}(ar|er|ir|or|ôr)$/
+  function perguntasDeForma(title, comoSei, respId, wishId) {
+    var out = []
+    var primeira = String(title || '').trim().split(/\s+/)[0] || ''
+    if (INFINITIVO.test(primeira.toLowerCase()))
+      out.push(
+        'O título começa por um verbo ("' + primeira + '") e parece atividade. Pergunte: "como fica escrito como algo já pronto?" (ex.: "Proposta fechada" em vez de "Fechar a proposta").',
+      )
+    if (!String(comoSei || '').trim())
+      out.push('Falta o "como sei". Pergunte: "como você vai saber que chegou?" e grave em como_sei (editar_resultado).')
+    if (!respId && !wishId)
+      out.push(
+        'Sem origem. Olhe o Mapa, proponha a Vontade ou a Responsabilidade de onde ele nasce e confirme com a pessoa. Se nenhuma explica, falta um degrau acima, ou o resultado não é dela.',
+      )
+    return out
   }
 
   function checkResultShape(title, deadline) {
@@ -976,6 +1105,41 @@ function pegadaRota(e) {
       )
     if (!isDate(deadline))
       throw rule('DATA_INVALIDA', 'Prazo deve estar no formato AAAA-MM-DD e ser uma data real.')
+  }
+
+  // Uma rodada tem no máximo MAX_ROUND avanços abertos por resultado. O limite
+  // segura o agente quando a ideia é dele; o que a pessoa pediu sempre entra.
+  var MAX_ROUND = 5
+  var ROUND_REOPEN = 3
+  function rodadaCheia(ctx, projectId, input, novos) {
+    if (!projectId || !ctx.actor || ctx.actor.type !== 'agente') return
+    if (str(input._origem) === 'pessoa_disse' || str(input._origem) === 'importado') return
+    var abertos = abertosPorResultado(ctx.app, ctx.userId)[projectId] || 0
+    if (abertos + novos > MAX_ROUND)
+      throw rule(
+        'RODADA_CHEIA',
+        'Este resultado já tem ' + abertos + ' avanços abertos; a rodada vai até ' + MAX_ROUND +
+          '. Ajude a pessoa a escolher o próximo entre os que existem, ou a cancelar os que perderam o sentido. ' +
+          'Se foi ela quem pediu este avanço, registre com _origem "pessoa_disse".',
+      )
+  }
+
+  // Ao concluir um avanço de um resultado: quantos ficaram abertos. Com um ou
+  // nenhum, a rodada está no fim e o agente oferece a próxima.
+  function fimDeRodada(ctx, projectId) {
+    if (!projectId) return null
+    var p = safeFind(ctx.app, 'projects', projectId)
+    if (!p || p.getString('user_id') !== ctx.userId || p.getString('status') !== 'ativo') return null
+    var restam = abertosPorResultado(ctx.app, ctx.userId)[projectId] || 0
+    if (restam > 1) return { resultado_id: projectId, abertos: restam, no_fim: false }
+    return {
+      resultado_id: projectId,
+      abertos: restam,
+      no_fim: true,
+      proximo_passo:
+        (restam ? 'Resta um avanço aberto' : 'Não resta avanço aberto') +
+        ' em "' + p.getString('title') + '". Pergunte se o resultado já foi alcançado. Se não, ofereça montar a próxima rodada (ver_rodada).',
+    }
   }
 
   /** Resolve os vínculos de um avanço e o contexto coerente. */
@@ -1298,6 +1462,7 @@ function pegadaRota(e) {
               titulo: r.getString('title'),
               contexto: r.getString('context'),
               escolhida_por: r.getString('chosen_by') || null,
+              padrao: r.getString('description'),
               avancos: openByResp[r.id] || [],
             }
           }),
@@ -1321,6 +1486,16 @@ function pegadaRota(e) {
               return { id: r.id, titulo: r.getString('title') }
             }),
           limite_resultados_ativos: MAX_ACTIVE_RESULTS,
+          resultados_em_movimento: resultsOut.filter(function (v) {
+            return v.meu && v.status === 'ativo' && v.avancos_abertos > 0
+          }).length,
+          lacunas: lacunasDaEscada({
+            proposito: purposeOf(app, u),
+            resultados: resultsOut,
+            vontades: wishes,
+            responsabilidades: resps,
+            comAvancoDireto: { vontade: openByWish, responsabilidade: openByResp },
+          }),
         }
       },
     },
@@ -2256,6 +2431,7 @@ function pegadaRota(e) {
         if (!title) throw rule('TITULO_OBRIGATORIO', 'O avanço precisa de um título.')
         var kind = resolveKind(input.tipo, '')
         var links = resolveLinks(ctx, input, null)
+        rodadaCheia(ctx, links.project_id, input, 1)
         var paraOutro = str(input.responsavel_id) && str(input.responsavel_id) !== ctx.userId ? str(input.responsavel_id) : ''
         if (paraOutro) {
           if (ctx.actor && ctx.actor.type === 'agente')
@@ -2587,6 +2763,7 @@ function pegadaRota(e) {
           avanco_id: a.id,
           proxima: proxima,
           dica: trail ? '' : 'Se ficou algo deste avanço (aprendizado, decisão, ideia), grave com editar_avanco em o_que_ficou.',
+          rodada: fimDeRodada(ctx, projId),
         }
       },
     },
@@ -3124,7 +3301,7 @@ function pegadaRota(e) {
       choice: true,
       title: 'Criar resultado',
       description:
-        'Cria um resultado na forma mínima: um estado alcançado (titulo) e um prazo (AAAA-MM-DD). Nasce do Propósito (sem responsabilidade_id) ou de uma Responsabilidade. Limite: 7 ativos; acima disso use situacao "futuro". Agentes só propõem.',
+        'Cria um resultado: um estado alcançado (titulo), um prazo (AAAA-MM-DD) e, de preferência, o "como sei" e a origem (uma Vontade ou uma Responsabilidade). Antes de criar, chame ver_roteiro com momento "resultado". O prazo é o verdadeiro, mesmo que longo. O método sugere até 7 resultados em movimento: acima disso a resposta traz a pergunta a fazer à pessoa. Resultado que não vai receber avanço agora nasce com situacao "futuro" (Depois). O retorno traz "perguntas" quando falta algo da forma.',
       schema: {
         type: 'object',
         required: ['titulo', 'prazo'],
@@ -3139,7 +3316,11 @@ function pegadaRota(e) {
             type: 'string',
             enum: ['ativo', 'futuro', 'rascunho'],
             description:
-              'padrão: ativo. futuro = lista de futuros; rascunho = ainda sem forma mínima',
+              'padrão: ativo. futuro = Depois (não ocupa vaga); rascunho = ainda sem forma mínima',
+          },
+          acima_do_limite: {
+            type: 'boolean',
+            description: 'só depois de a pessoa dizer que quer manter todos os resultados em movimento',
           },
         },
       },
@@ -3151,7 +3332,7 @@ function pegadaRota(e) {
         var aviso = ''
         if (status === 'ativo') {
           checkResultShape(title, deadline)
-          aviso = checkActiveLimit(ctx.app, ctx.userId, '')
+          aviso = checkActiveLimit(ctx, '', input.acima_do_limite === true)
         } else if (!title) checkResultShape(title, deadline)
         if (deadline && !isDate(deadline)) throw rule('DATA_INVALIDA', 'Prazo deve ser AAAA-MM-DD.')
         var respId = str(input.responsabilidade_id)
@@ -3189,6 +3370,11 @@ function pegadaRota(e) {
           resumo: 'Criou o resultado ' + label(r) + (status !== 'ativo' ? ' (' + status + ')' : ''),
           resultado_id: r.id,
           aviso: aviso,
+          perguntas: perguntasDeForma(title, input.como_sei, respId, wishId),
+          proximo_passo:
+            status === 'ativo'
+              ? 'Ofereça montar a primeira rodada de avanços: ver_rodada com este resultado_id.'
+              : '',
         }
       },
     },
@@ -3199,7 +3385,7 @@ function pegadaRota(e) {
       choice: true,
       title: 'Editar resultado',
       description:
-        'Muda o estado (titulo), o prazo, o "como sei" ou a responsabilidade de origem de um resultado. Agentes só propõem.',
+        'Muda o estado (titulo), o prazo, o "como sei", a próxima parada ou a origem de um resultado.',
       schema: {
         type: 'object',
         required: ['resultado_id'],
@@ -3208,6 +3394,11 @@ function pegadaRota(e) {
           titulo: { type: 'string' },
           prazo: S_DATE,
           como_sei: { type: 'string' },
+          proxima_parada: {
+            type: 'string',
+            maxLength: 300,
+            description: "até onde a rodada em curso leva, em uma linha; '' para limpar",
+          },
           contexto: S_CTX,
           responsabilidade_id: { type: 'string', description: "id ou '' para desligar" },
           vontade_id: { type: 'string', description: "id ou '' para desligar" },
@@ -3223,6 +3414,7 @@ function pegadaRota(e) {
         }
         if (has(input, 'prazo')) patch.deadline = str(input.prazo)
         if (has(input, 'como_sei')) patch.completion_condition = str(input.como_sei)
+        if (has(input, 'proxima_parada')) patch.next_stop = str(input.proxima_parada).slice(0, 300)
         if (has(input, 'responsabilidade_id')) {
           var rid = str(input.responsabilidade_id)
           patch.responsibility_id = rid
@@ -3287,6 +3479,10 @@ function pegadaRota(e) {
             enum: ['alcancado', 'sigo', 'abandonar', 'futuro', 'pausar', 'arquivar', 'rascunho'],
           },
           nota: { type: 'string' },
+          acima_do_limite: {
+            type: 'boolean',
+            description: 'com "sigo": só depois de a pessoa dizer que quer manter todos em movimento',
+          },
         },
       },
       run: function (ctx, input) {
@@ -3308,7 +3504,7 @@ function pegadaRota(e) {
         var aviso = ''
         if (to === 'ativo' && r.getString('status') !== 'ativo') {
           checkResultShape(r.getString('title'), r.getString('deadline'))
-          aviso = checkActiveLimit(ctx.app, ctx.userId, r.id)
+          aviso = checkActiveLimit(ctx, r.id, input.acima_do_limite === true)
         }
         var antes = r.getString('status')
         ctx.update(r, { status: to })
@@ -5122,10 +5318,13 @@ function pegadaRota(e) {
     'conceitos, os roteiros e o app tela por tela. No começo de cada conversa, ver_guia basta. Tudo que você faz fica no histórico e pode ser desfeito.'
 
   var GUIA_METODO = [
-    'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo; até 7 ativos) → Estratégias (apostas de caminho, testáveis) → Avanços (ação ou compromisso). Para cima é "para quê", para baixo é "como".',
+    'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo, mesmo que longo; até 7 em movimento, isto é, ativos e com avanço aberto) → Estratégias (apostas de caminho, testáveis) → Avanços (ação ou compromisso). Para cima é "para quê", para baixo é "como".',
     'AVANÇO ENXUTO: o avanço tem um tipo (acao, ou compromisso quando há dia e hora marcados com alguém), uma data só (quando: o dia em que a pessoa pretende fazer, com hora opcional) e três situações (aberto, esperando, feito). Sem quando, ele fica guardado para Depois. Dois textos: a nota (o que é preciso saber antes de agir) e o que ficou (o rastro, depois de fazer). O prazo é do Resultado, não do avanço.',
     'O FIO: nenhum avanço fica sem o porquê. Ao registrar algo, diga o fio em uma linha ("Faço X, para alcançar Y"). Se não souber a qual resultado liga, faça UMA pergunta curta ("isso é para alcançar o quê?"). Se a pessoa não souber ou não quiser decidir agora, use capturar: vai para a Caixa e ela decide depois. Avanço solto é legítimo; não insista.',
-    'ESCOLHAS: Propósito, Vontades, Responsabilidades, Resultados e Estratégias são escolhas da pessoa. Só registre o que ela disse querer; se a ideia foi sua, apresente como sugestão com o motivo em uma linha e espere o sim.',
+    'ESCOLHAS: Propósito, Vontades, Responsabilidades, Resultados e Estratégias são escolhas da pessoa, mas formular do zero é a parte mais cara. Não espere a frase pronta: escreva você a primeira versão, com as palavras que ela usou, diga de onde tirou e deixe-a aceitar, corrigir ou recusar. Reagir é mais rápido que formular. Nada é gravado sem o sim dela; o que ela aprovou vai com _origem "pessoa_disse".',
+    'PARTIR DO QUE EXISTE: antes de perguntar, leia o Mapa (ver_mapa), a Caixa e o que já foi concluído. Ler não pede licença. Quem já tem material não precisa de entrevista: precisa de uma proposta para aprovar.',
+    'RODADA: não desdobre um resultado inteiro em avanços. Planeje só até a próxima parada (algo alcançável em uma ou duas semanas): um avanço para começar hoje e no máximo quatro outros. Use ver_rodada antes e criar_rodada depois do sim. A rodada seguinte nasce quando esta estiver no fim (concluir_avanco avisa em "rodada"), na revisão da semana ou quando a pessoa pedir. Resultado com três ou mais avanços abertos não recebe rodada nova.',
+    'LIMITE: até 7 resultados em movimento. É limite de atenção, não de duração: resultado longo fica inteiro, com o prazo verdadeiro, e o que não vai receber avanço agora fica em Depois, sem ocupar vaga. Ao passar de 7, a ferramenta devolve a pergunta ("qual destes cede atenção agora?"). Se a pessoa quiser manter todos, respeite.',
     'RASTRO: ao concluir um avanço de aprender, decidir ou testar (estudo, conversa difícil, experimento, treino), pergunte "o que ficou?" e grave em o_que_ficou. Não pergunte em avanço mecânico (pagar, comprar, levar). Ideia, reflexão ou aprendizado que não é um passo vai para o rastro com anotar, sem criar avanço. Antes de propor o próximo passo de um resultado, leia ver_rastro: o caminho já andado diz o que tentar.',
     'TEMPO: não há relógio. Ao concluir, se a pessoa disser quanto levou (ou se for natural perguntar "levou quanto?" no fechamento do dia), grave em levou_minutos. A Revisão soma o tempo por Vontade, Responsabilidade e Resultado. Nunca cobre o tempo de cada coisa.',
     'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
@@ -5137,7 +5336,7 @@ function pegadaRota(e) {
     'ESPERANDO: toda espera tem dono e dia de cobrar. Ao mover um avanço para Esperando (ou criar um já esperando, com aguardando), grave de quem ou do quê e pergunte "cobro quando?"; grave em cobrar_em. De manhã, ver_fio_de_hoje traz em cobrar_hoje o que já é hora de cobrar: pergunte se chegou (mudar_situacao_avanco para aberto) ou se cobra de novo em outro dia (mudar_situacao_avanco para esperando com novo cobrar_em). Se a pessoa não quiser data, respeite.',
     'LOTE: quando for repetir a mesma operação em mais de 5 itens (importar de outro app, limpar a Caixa, concluir vários), use executar_em_lote, até 50 por chamada. Na Caixa, nunca descarte ou processe em massa por conta própria: agrupe por origem ou assunto, mostre a contagem e dois ou três exemplos de cada grupo, proponha um destino por grupo e espere o sim. O que precisa de decisão de verdade continua indo um por vez. Depois diga quantos foram e que dá para desfazer o lote inteiro.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
-    'ROTEIROS: para o primeiro uso, a manhã, a noite e a revisão da semana, chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
+    'ROTEIROS: para o primeiro uso, a manhã, a noite, a revisão da semana, montar ou completar a escada ("escada"), escrever um resultado ("resultado") e planejar os avanços de um resultado ("rodada"), chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
     'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app.',
     'ENSINAR: o método se aprende usando. Quando a pessoa confundir dois conceitos ou perguntar o que é algo, chame explicar e responda em duas ou três frases, com um exemplo dela. Nunca dê aula sem ser pedido.',
     'JEITO DE FALAR: mensagens curtas, uma pergunta por vez, as palavras do método (Avanço, Resultado, Hoje, Caixa, Mapa, Esperando, Depois). Erros de regra voltam com a explicação: corrija e tente de novo, ou explique à pessoa.',
@@ -5211,7 +5410,7 @@ function pegadaRota(e) {
         'Pergunte o primeiro passo concreto e registre como Avanço ligado a esse resultado (criar_avanco). Diga o fio: "Faço X, para alcançar Y".',
         'Só então suba um degrau: "Isso é algo que você quer construir, ou algo que alguém cobra de você?" Quer construir é Vontade; alguém cobra é Responsabilidade. Registre e ligue o resultado (editar_resultado).',
         'O Propósito fica por último e sem pressa: "Olhando para o que você quer e pelo que responde, para que você existe?" Ofereça a forma "Eu existo para [verbo] [quem ou o quê], para que [mudança]". Se a pessoa não quiser agora, siga em frente.',
-        'Feche mostrando a escada inteira em três linhas, do Propósito ao avanço, e diga que o app mostra isso no Mapa.',
+        'Feche mostrando a escada inteira em três linhas, do Propósito ao avanço, e diga que o app mostra isso no Mapa. Em outra conversa, o roteiro "escada" completa o que faltou.',
       ],
       cuidado: 'Um degrau por conversa já é bom. Pare quando a pessoa der sinal de cansaço.',
     },
@@ -5246,9 +5445,57 @@ function pegadaRota(e) {
         'Para cada resultado ativo parado, pergunte: sigo, pauso, deixo para Depois ou abandono? Abandonar é uma escolha legítima (decidir_resultado).',
         'Para cada estratégia com sinal de teste, pergunte se a aposta está funcionando. Se não, arquive a estratégia e pergunte por outro caminho.',
         'Passe pelas Esperas abertas: alguma destravou?',
+        'Se "lacunas" vier com itens, ofereça fechar uma, e só uma: a primeira da lista. Resultado ativo sem avanço aberto pede uma rodada (ver_rodada) ou vai para Depois.',
         'Feche escolhendo com a pessoa o resultado que mais importa na próxima semana.',
       ],
       cuidado: 'Aqui os números aparecem. No dia a dia, não.',
+    },
+    escada: {
+      quando:
+        'Quando a pessoa quiser montar ou completar a escada (Propósito, Vontades, Responsabilidades), ou quando "lacunas" não vier vazia. Quem começa do zero e prefere ir devagar segue em primeiro_uso.',
+      passos: [
+        'Leia "lacunas", "mapa" e "capturas_pendentes" (já vêm aqui). Se a pessoa já tem escada, não recomece: ofereça fechar UMA lacuna, a primeira da lista, do jeito que "como_fechar" diz. Feche essa e pare.',
+        'Se a escada está vazia ou quase, peça o despejo: "Me conte, do jeito que vier, o que você cuida hoje e o que gostaria de construir. Pode ser por áudio." Não interrompa. Se ela vem de outro app ou tem a Caixa cheia, use esse material no lugar da fala.',
+        'Faça a triagem pelo teste do método, assunto por assunto: se ela largar, alguém cobra? Sim é Responsabilidade; não é Vontade. Proponha de 3 a 5 de cada, já na forma: Responsabilidade diz pelo que se responde ("Cuidar da saúde da família"), não o papel ("pai"); Vontade diz o que se quer construir ("Voltar a tocar violão"), não a tarefa ("comprar um violão").',
+        'O que não é degrau desce: o que tem linha de chegada fica anotado como candidato a Resultado, para o roteiro "resultado"; o que é tarefa solta vai para a Caixa (capturar).',
+        'Para cada Responsabilidade, uma pergunta: "o que é isso estar de pé?" A resposta é o padrão a manter (campo descricao). Se algo se repete para mantê-la, ofereça uma rotina (criar_avanco e repetir_avanco).',
+        'O Propósito fica por último. Escreva duas ou três frases na forma "Eu existo para [verbo] [quem ou o quê], para que [mudança]", com as palavras que mais se repetiram na fala dela. Ela escolhe, mistura ou deixa para depois.',
+        'Mostre a escada inteira em uma lista numerada e peça um sim só ("tudo certo, ou tiro e mudo algum número?"). Grave o que foi aprovado com executar_em_lote e diga que o lote inteiro pode ser desfeito.',
+        'Feche oferecendo o degrau seguinte: escrever o primeiro resultado (roteiro "resultado").',
+      ],
+      cuidado:
+        'Uma conversa de dez minutos, que termina com algo gravado e visível no Mapa. Proponha com as palavras dela; nada entra sem o sim. Propósito, Vontades e Responsabilidades são íntimos: não julgue e não enfeite.',
+    },
+    resultado: {
+      quando:
+        'Quando a pessoa disser o que quer alcançar, quando uma Vontade ou Responsabilidade estiver sem resultado, ou quando um candidato ficou anotado no roteiro "escada".',
+      passos: [
+        'Leia "origens" e "em_movimento" (já vêm aqui). São três perguntas no máximo; para cada uma, ofereça você a resposta escrita e deixe a pessoa ajustar.',
+        '"O que vai estar pronto?" Reescreva como estado alcançado, algo que dá para olhar e dizer "está feito": "Melhorar o comercial" vira "Gerente comercial contratado e no cargo".',
+        '"Até quando?" O prazo verdadeiro, mesmo que seja daqui a anos: não encolha o resultado para caber em um trimestre. Se a pessoa não vai mexer nele agora, ele nasce em Depois (situacao "futuro") e não ocupa vaga.',
+        '"Como você vai saber que chegou?" Ofereça um "como sei" que dá para verificar, com número, data ou fato observável.',
+        'A origem você deduz de "origens" e só confirma: "Isso nasce de [Vontade ou Responsabilidade], certo?" Se nada explica o resultado, diga: falta um degrau acima, ou o resultado não é dela.',
+        'Leia o resultado inteiro em uma frase, espere o sim e grave (criar_resultado). Se a resposta trouxer "perguntas", faça-as. Se vier o limite, pergunte "qual destes cede atenção agora?"; se ela quiser manter todos, repita com acima_do_limite=true.',
+        'Estratégia é opcional: pergunte por ela só quando houver mais de um caminho possível, e sempre com o sinal de teste ("se em [tempo] não houver [sinal], mudo o caminho").',
+        'Feche oferecendo a primeira rodada de avanços: ver_rodada com o resultado criado.',
+      ],
+      cuidado:
+        'Um resultado por conversa. A escolha é dela: você dá a forma, não o conteúdo.',
+    },
+    rodada: {
+      quando:
+        'Depois de criar um resultado, quando concluir_avanco avisar que a rodada está no fim, na revisão da semana para resultado parado, ou quando a pessoa perguntar "o que faço agora para chegar lá?". Chame ver_rodada com o resultado: ele traz estes passos junto com o que já foi feito.',
+      passos: [
+        'Leia o que ver_rodada devolve: o "como sei", os dias que faltam, o que já foi feito (com o que ficou de cada avanço), o que está aberto e o que está em Esperando. Para o caminho completo, com as anotações, ver_rastro. Se "pode_propor" for falso, não crie nada: ajude a escolher entre os abertos ou a cancelar os que perderam o sentido.',
+        'Se já houve rodada antes, comece com uma pergunta: "o que essa rodada ensinou?" Se o sinal de teste da estratégia falhou, o caminho muda antes de nascer avanço novo.',
+        'Venha de trás para frente: parta do "como sei" e pergunte o que precisa ser verdade logo antes, até chegar a algo alcançável em uma ou duas semanas. Essa é a próxima parada, escrita em uma linha, como estado ("Vaga publicada e entrevistas marcadas").',
+        'Escolha o avanço para começar hoje: o que cabe em uma sentada e destrava os outros. Decisões e pedidos a outras pessoas vêm primeiro, porque espera consome calendário.',
+        'Complete a rodada com no máximo quatro outros avanços, só os que levam até a parada. Título curto começando por verbo. O que depende de alguém já nasce em Esperando (campo aguardando), com de quem e quando cobrar.',
+        'Mostre a parada e a lista numerada, diga em uma linha por que essa ordem e espere o sim. A pessoa pode tirar itens ou trocar a ordem. Grave tudo de uma vez com criar_rodada e diga que dá para desfazer.',
+        'Diga o que ficou de fora e por quê: o resto do caminho se decide quando esta rodada acabar.',
+      ],
+      cuidado:
+        'Nunca desdobre o resultado inteiro. O caminho todo é palpite; os passos até a próxima parada são conhecimento. Cinco avanços por rodada é teto, não alvo: três bons valem mais.',
     },
   }
 
@@ -5256,16 +5503,22 @@ function pegadaRota(e) {
     scope: 'ler',
     title: 'Ver o roteiro de um momento',
     description:
-      'Devolve como conduzir a conversa em um momento do método, já com a situação atual da pessoa: primeiro_uso (os primeiros passos), manha (abrir o dia), noite (fechar o dia) ou semana (revisão). Chame antes de conduzir qualquer um deles.',
+      'Devolve como conduzir a conversa em um momento do método, já com a situação atual da pessoa: primeiro_uso (os primeiros passos), manha (abrir o dia), noite (fechar o dia), semana (revisão), escada (montar ou completar Propósito, Vontades e Responsabilidades), resultado (escrever um resultado na forma do método) ou rodada (planejar os avanços de um resultado). Chame antes de conduzir qualquer um deles.',
     schema: {
       type: 'object',
       required: ['momento'],
-      properties: { momento: { type: 'string', enum: ['primeiro_uso', 'manha', 'noite', 'semana'] } },
+      properties: {
+        momento: {
+          type: 'string',
+          enum: ['primeiro_uso', 'manha', 'noite', 'semana', 'escada', 'resultado', 'rodada'],
+        },
+      },
     },
     run: function (ctx, input) {
       var m = str(input.momento)
       var r = ROTEIROS[m]
-      if (!r) throw rule('MOMENTO', 'momento deve ser primeiro_uso, manha, noite ou semana.')
+      if (!r)
+        throw rule('MOMENTO', 'momento deve ser primeiro_uso, manha, noite, semana, escada, resultado ou rodada.')
       var out = { momento: m, quando: r.quando, passos: r.passos, cuidado: r.cuidado }
       out.comeco = comecoDe(ctx.app, ctx.userId)
       if (m === 'manha' || m === 'noite') out.dia = OPS.ver_fio_de_hoje.run(ctx, {})
@@ -5286,9 +5539,245 @@ function pegadaRota(e) {
           return { id: v.id, titulo: v.titulo, fio: v.fio || v.porque || null }
         })
       }
-      if (m !== 'primeiro_uso' && !out.comeco.completo)
-        out.aviso = 'A pessoa ainda está começando. Considere o roteiro primeiro_uso antes deste.'
+      if (m === 'semana' || m === 'escada' || m === 'resultado' || m === 'rodada') {
+        var mapa = OPS.ver_mapa.run(ctx, {})
+        var meusAtivos = mapa.resultados.filter(function (v) {
+          return v.meu && v.status === 'ativo'
+        })
+        if (m === 'semana') out.lacunas = mapa.lacunas.slice(0, 3)
+        if (m === 'escada') {
+          out.lacunas = mapa.lacunas
+          out.mapa = {
+            proposito: mapa.proposito || null,
+            vontades: mapa.vontades.map(function (v) {
+              return { id: v.id, titulo: v.titulo }
+            }),
+            responsabilidades: mapa.responsabilidades.map(function (v) {
+              return { id: v.id, titulo: v.titulo, padrao: v.padrao }
+            }),
+          }
+          out.capturas_pendentes = ctx.app.countRecords(
+            'captures',
+            $dbx.hashExp({ user_id: ctx.userId, status: 'pendente' }),
+          )
+        }
+        if (m === 'resultado') {
+          out.origens = {
+            vontades: mapa.vontades.map(function (v) {
+              return { id: v.id, titulo: v.titulo }
+            }),
+            responsabilidades: mapa.responsabilidades.map(function (v) {
+              return { id: v.id, titulo: v.titulo }
+            }),
+          }
+          out.em_movimento = { quantos: mapa.resultados_em_movimento, limite: MAX_ACTIVE_RESULTS }
+        }
+        if (m === 'rodada')
+          out.resultados = meusAtivos.map(function (v) {
+            return {
+              id: v.id,
+              titulo: v.titulo,
+              prazo: v.prazo,
+              proxima_parada: v.proxima_parada,
+              avancos_abertos: v.avancos_abertos,
+              avancos_feitos: v.avancos_feitos,
+              pode_propor: v.avancos_abertos < ROUND_REOPEN,
+            }
+          })
+      }
+      if (m !== 'primeiro_uso' && m !== 'escada' && !out.comeco.completo)
+        out.aviso = 'A pessoa ainda está começando. Considere o roteiro primeiro_uso ou o escada antes deste.'
       return out
+    },
+  }
+
+  OPS.ver_rodada = {
+    scope: 'ler',
+    title: 'Ver a rodada de um resultado',
+    description:
+      'Devolve tudo o que é preciso para propor os avanços de um resultado: o "como sei", os dias que faltam, a próxima parada, o que já foi feito (com as notas), o que está aberto, o que está em Esperando, as estratégias e os passos de como montar a rodada. Chame antes de sugerir avanços para um resultado. Se pode_propor vier falso, a rodada atual ainda está aberta.',
+    schema: { type: 'object', required: ['resultado_id'], properties: { resultado_id: S_ID } },
+    run: function (ctx, input) {
+      var app = ctx.app
+      var r = findOwned(app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
+      var hoje = todayFor(app, ctx.userId)
+      var todos = app.findRecordsByFilter(
+        'actions',
+        "project_id = {:p} && status != 'cancelada'",
+        '-completed_at',
+        0,
+        0,
+        { p: r.id },
+      )
+      var feitos = []
+      var abertos = []
+      var esperando = []
+      for (var i = 0; i < todos.length; i++) {
+        var a = todos[i]
+        var st = a.getString('status')
+        if (st === 'feita') {
+          if (feitos.length < 15)
+            feitos.push({
+              id: a.id,
+              titulo: a.getString('title'),
+              tipo: kindOf(a),
+              concluido_em: a.getString('completed_at').slice(0, 10),
+              o_que_ficou: a.getString('trail'),
+            })
+          continue
+        }
+        var item = {
+          id: a.id,
+          titulo: a.getString('title'),
+          tipo: kindOf(a),
+          situacao: situacaoDe(st),
+          quando: a.getString('planned_date'),
+          hoje: a.getBool('is_today_selected') || a.getBool('is_next_step'),
+        }
+        if (item.situacao === 'esperando') {
+          item.aguardando = a.getString('waiting_for')
+          item.cobrar_em = a.getString('follow_up_on')
+          esperando.push(item)
+        }
+        abertos.push(item)
+      }
+      var totalFeitos = todos.length - abertos.length
+      var prazo = r.getString('deadline').slice(0, 10)
+      var dias = null
+      if (isDate(prazo) && isDate(hoje))
+        dias = Math.round((Date.parse(prazo + 'T00:00:00Z') - Date.parse(hoje + 'T00:00:00Z')) / 86400000)
+      var podePropor = abertos.length < ROUND_REOPEN
+      var estrategias = estrategiasDe(app, ctx.userId, [r], "status = 'ativa'")
+        .filter(function (s) {
+          return s.getString('project_id') === r.id
+        })
+        .map(function (s) {
+          return { id: s.id, titulo: s.getString('title'), sinal_de_teste: s.getString('test_signal') }
+        })
+      return {
+        resultado: resultView(r, app, ctx.userId),
+        situacao: r.getString('status'),
+        dias_ate_o_prazo: dias,
+        feitos_total: totalFeitos,
+        feitos: feitos,
+        abertos: abertos,
+        esperando: esperando,
+        estrategias: estrategias,
+        pode_propor: podePropor,
+        cabem: podePropor ? MAX_ROUND - abertos.length : 0,
+        motivo: podePropor
+          ? abertos.length
+            ? 'Há ' + abertos.length + ' avanço(s) aberto(s); a rodada nova completa até ' + MAX_ROUND + '.'
+            : totalFeitos
+              ? 'A rodada anterior acabou. Pergunte o que ela ensinou antes de propor a próxima.'
+              : 'Primeira rodada deste resultado.'
+          : 'Este resultado tem ' + abertos.length + ' avanços abertos. Não crie mais: ajude a escolher qual vem primeiro, ou a cancelar os que perderam o sentido.',
+        passos: ROTEIROS.rodada.passos,
+        cuidado: ROTEIROS.rodada.cuidado,
+      }
+    },
+  }
+
+  OPS.criar_rodada = {
+    scope: 'avancos',
+    write: true,
+    title: 'Criar a rodada de avanços',
+    description:
+      'Grava de uma vez a rodada de um resultado: a próxima parada (uma linha) e de 1 a 5 avanços que levam até ela. Só chame depois de ver_rodada e do sim da pessoa à lista. Tudo entra em um único evento, que se desfaz inteiro. Recusa se o resultado já tem três ou mais avanços abertos, ou se a rodada passaria de cinco.',
+    schema: {
+      type: 'object',
+      required: ['resultado_id', 'proxima_parada', 'avancos'],
+      properties: {
+        resultado_id: S_ID,
+        proxima_parada: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 300,
+          description: 'até onde esta rodada leva, escrito como estado, em uma linha',
+        },
+        avancos: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 5,
+          description: 'na ordem de execução; o primeiro é o que dá para começar hoje',
+          items: {
+            type: 'object',
+            required: ['titulo'],
+            properties: {
+              titulo: { type: 'string', minLength: 1, maxLength: 300 },
+              tipo: { type: 'string', enum: KINDS, description: 'padrão: acao' },
+              estrategia_id: S_ID,
+              nota: { type: 'string', maxLength: 5000, description: 'o que é preciso saber antes de agir' },
+              quando: { type: 'string', description: 'o dia de fazer: AAAA-MM-DD' },
+              aguardando: { type: 'string', description: 'nasce em Esperando: de quem ou do quê' },
+              cobrar_em: { type: 'string', description: 'em Esperando: quando cobrar (AAAA-MM-DD)' },
+              para_hoje: { type: 'boolean', description: 'o mesmo que quando = hoje' },
+              principal: { type: 'boolean', description: 'torna este o avanço principal do dia' },
+            },
+          },
+        },
+      },
+    },
+    run: function (ctx, input) {
+      var r = findOwned(ctx.app, 'projects', str(input.resultado_id), ctx.userId, 'Resultado')
+      if (r.getString('status') !== 'ativo')
+        throw rule(
+          'RESULTADO_PARADO',
+          "Este resultado não está ativo. Para abrir uma rodada, ative-o primeiro (decidir_resultado com decisao 'sigo').",
+        )
+      var parada = str(input.proxima_parada)
+      if (!parada)
+        throw rule('PARADA_OBRIGATORIA', 'Diga a próxima parada: até onde esta rodada leva, em uma linha.')
+      var lista = Array.isArray(input.avancos) ? input.avancos : []
+      if (lista.length < 1 || lista.length > MAX_ROUND)
+        throw rule('RODADA_TAMANHO', 'Uma rodada tem de 1 a ' + MAX_ROUND + ' avanços.')
+      var abertos = abertosPorResultado(ctx.app, ctx.userId)[r.id] || 0
+      if (abertos >= ROUND_REOPEN)
+        throw rule(
+          'RODADA_ABERTA',
+          'Este resultado ainda tem ' + abertos + ' avanços abertos. A rodada nova nasce quando esta estiver no fim. ' +
+            'Ajude a escolher qual vem primeiro, ou a cancelar os que perderam o sentido.',
+        )
+      if (abertos + lista.length > MAX_ROUND)
+        throw rule(
+          'RODADA_CHEIA',
+          'Com os ' + abertos + ' já abertos, cabem só ' + (MAX_ROUND - abertos) + ' avanços nesta rodada.',
+        )
+      var principais = 0
+      for (var i = 0; i < lista.length; i++) if (lista[i] && lista[i].principal === true) principais++
+      if (principais > 1) throw rule('UM_PRINCIPAL', 'Só um avanço pode ser o principal do dia.')
+      ctx.projectId = r.id
+      ctx.update(r, { next_stop: parada.slice(0, 300) })
+      var ids = []
+      var titulos = []
+      for (var k = 0; k < lista.length; k++) {
+        var it = lista[k] || {}
+        var entrada = {
+          titulo: it.titulo,
+          tipo: str(it.tipo) || 'acao',
+          resultado_id: r.id,
+          para_hoje: it.para_hoje === true,
+          principal: it.principal === true,
+          _origem: 'pessoa_disse',
+        }
+        if (str(it.nota)) entrada.nota = str(it.nota)
+        if (str(it.quando)) entrada.quando = str(it.quando)
+        if (str(it.aguardando)) entrada.aguardando = str(it.aguardando)
+        if (str(it.estrategia_id)) entrada.estrategia_id = str(it.estrategia_id)
+        if (str(it.cobrar_em)) entrada.cobrar_em = str(it.cobrar_em)
+        var res = OPS.criar_avanco.run(ctx, entrada)
+        ids.push(res.avanco_id)
+        titulos.push(str(it.titulo))
+      }
+      return {
+        resumo:
+          'Abriu a rodada de ' + label(r) + ' com ' + ids.length + ' avanço(s), até a parada "' + parada + '"',
+        resultado_id: r.id,
+        proxima_parada: parada,
+        avanco_ids: ids,
+        avancos: titulos,
+        lembrete: 'Diga à pessoa que a rodada pode ser desfeita inteira e o que ficou de fora para a próxima.',
+      }
     },
   }
 
@@ -5312,7 +5801,7 @@ function pegadaRota(e) {
       erro_comum: 'Escrever o papel ("pai", "gerente") em vez do que se responde.',
     },
     resultado: {
-      o_que_e: 'Um estado alcançado, com prazo, e um jeito de saber que chegou. Nasce de uma Vontade ou de uma Responsabilidade, nunca das duas. O método sugere poucos ativos por vez (no máximo 7).',
+      o_que_e: 'Um estado alcançado, com prazo, e um jeito de saber que chegou. Nasce de uma Vontade ou de uma Responsabilidade, nunca das duas. O prazo é o verdadeiro, mesmo que longo. O método sugere poucos em movimento por vez (até 7 com avanço aberto); o que não recebe avanço agora fica em Depois.',
       forma: 'Escrito como algo já pronto: "Corrida de 10 km concluída".',
       exemplo: 'Proposta da Acme fechada até sexta.',
       erro_comum: 'Escrever uma atividade ("correr mais"). Pergunte: como vou saber que cheguei?',
@@ -5346,6 +5835,12 @@ function pegadaRota(e) {
       teste: 'Qual avanço mais aproxima um resultado meu hoje?',
       exemplo: 'Principal: enviar a proposta. Também hoje: ligar para o contador, treinar.',
       erro_comum: 'Encher o dia. O que não cabe continua no Mapa.',
+    },
+    rodada: {
+      o_que_e: 'O pequeno conjunto de avanços abertos de um resultado: um para começar hoje e no máximo quatro outros, que juntos levam até a próxima parada. A rodada seguinte só nasce quando esta acaba.',
+      forma: 'Próxima parada em uma linha, escrita como estado, alcançável em uma ou duas semanas.',
+      exemplo: 'Resultado: gerente comercial contratado. Parada: vaga publicada e entrevistas marcadas. Rodada: escrever o perfil da vaga; definir a faixa de remuneração; publicar a vaga.',
+      erro_comum: 'Listar o caminho inteiro de uma vez. O que vem depois da parada ainda é palpite.',
     },
     caixa: {
       o_que_e: 'O lugar de decidir o que entrou: capturas e pedidos do agente que esperam a pessoa. Tudo que surge e ainda não tem lugar vai para lá.',
@@ -5383,7 +5878,7 @@ function pegadaRota(e) {
     scope: 'ler',
     title: 'Explicar um conceito do método',
     description:
-      'Devolve a explicação curta de um conceito do Pegada (proposito, vontade, responsabilidade, resultado, estrategia, avanco, fio, rastro, hoje, caixa, revisao): o que é, a pergunta de teste ou a forma, um exemplo, o erro comum e exemplos da própria pessoa. Use quando ela perguntar "o que é...", confundir dois conceitos ou escrever um no lugar do outro. Sem conceito, lista todos.',
+      'Devolve a explicação curta de um conceito do Pegada (proposito, vontade, responsabilidade, resultado, estrategia, avanco, rodada, fio, rastro, hoje, caixa, revisao): o que é, a pergunta de teste ou a forma, um exemplo, o erro comum e exemplos da própria pessoa. Use quando ela perguntar "o que é...", confundir dois conceitos ou escrever um no lugar do outro. Sem conceito, lista todos.',
     schema: {
       type: 'object',
       properties: { conceito: { type: 'string', enum: Object.keys(CONCEITOS) } },
@@ -5458,7 +5953,10 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'O que eu tenho hoje?', voce: 'ver_roteiro com momento manha.' },
     { a_pessoa_diz: 'Vamos fechar o dia', voce: 'ver_roteiro com momento noite.' },
     { a_pessoa_diz: 'Faço isso todo dia / toda semana / todo mês', voce: "criar_avanco e depois repetir_avanco com a frequencia. A próxima vez nasce sozinha quando a pessoa conclui ou pula a atual. Para parar: repetir_avanco com frequencia 'nao'." },
-    { a_pessoa_diz: 'Quero X até tal data', voce: 'criar_resultado, escrito como estado alcançado, com prazo. Pergunte de qual vontade ou responsabilidade nasce.' },
+    { a_pessoa_diz: 'Quero X até tal data', voce: 'ver_roteiro com momento resultado; depois criar_resultado, escrito como estado alcançado, com o prazo verdadeiro. Proponha a origem a partir do Mapa e confirme.' },
+    { a_pessoa_diz: 'Me ajude a organizar minha vida / montar minha escada / definir meu propósito', voce: 'ver_roteiro com momento escada. Você escreve a primeira versão; ela aprova.' },
+    { a_pessoa_diz: 'O que eu faço agora para chegar em X? / quebra esse resultado para mim', voce: 'ver_rodada com o resultado. Proponha a próxima parada e até cinco avanços; depois do sim, criar_rodada. Nunca o caminho inteiro.' },
+    { a_pessoa_diz: 'Tenho resultado demais / esse é de longo prazo', voce: 'O limite conta só os que estão em movimento. O longo fica inteiro; se não vai receber avanço agora, decidir_resultado com futuro (Depois).' },
     { a_pessoa_diz: 'Estou esperando fulano', voce: 'mudar_situacao_avanco para esperando (ou criar_avanco com aguardando), com de quem e cobrar_em. Pergunte "cobro quando?".' },
     { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
     { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois (o avanço fica aberto e sem data), ou decidir_resultado com futuro.' },

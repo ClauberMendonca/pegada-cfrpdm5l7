@@ -43,6 +43,31 @@ export interface EventoHistorico {
   desfaz: string | null
   desfeito_em: string | null
   quando: string
+  origem: 'pessoa_disse' | 'agente_deduziu' | 'importado' | 'app' | null
+  executado_por: 'pessoa' | 'agente' | 'juntos' | null
+  motivo: string | null
+  sessao: string | null
+}
+
+/** Uma linha do Histórico: um evento, um lote ou o mesmo gesto repetido em seguida. */
+export interface LinhaHistorico {
+  tipo: 'evento' | 'lote' | 'sequencia'
+  id: string
+  lote: string | null
+  quem: EventoHistorico['quem']
+  agente_id: string | null
+  agente: string | null
+  resumo: string
+  quantos: number
+  desfeitos: number
+  de: string
+  ate: string
+  origem: EventoHistorico['origem']
+  executado_por: EventoHistorico['executado_por']
+  motivo: string | null
+  sessao: string | null
+  motivos: number
+  eventos: EventoHistorico[]
 }
 
 /** Erro de regra do método: traz o código (ex.: REGRA_DO_RASTRO). */

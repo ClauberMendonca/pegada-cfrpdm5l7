@@ -6,7 +6,7 @@
 // Uso:
 //   PEGADA_URL=https://... PEGADA_TESTE_EMAIL=... PEGADA_TESTE_SENHA=... node scripts/teste-telas.mjs
 // Opcional: PEGADA_TESTE_TELA=celular (padrão) ou computador; PEGADA_TESTE_FOTOS=pasta;
-// PEGADA_TESTE_TEMA=claro tira a classe "dark" da página, para conferir o tema claro nas fotos.
+// PEGADA_TESTE_TEMA=claro faz o navegador dizer que o sistema está no claro (padrão: escuro).
 // Use sempre uma conta só de teste: o roteiro grava registros nela.
 import { mkdirSync } from 'node:fs'
 
@@ -73,14 +73,8 @@ async function passo(nome, fn) {
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] })
 const viewport = TELA === 'computador' ? { width: 1280, height: 900 } : { width: 390, height: 844 }
-const page = await browser.newPage({ viewport, isMobile: TELA !== 'computador', hasTouch: TELA !== 'computador' })
+const page = await browser.newPage({ colorScheme: TEMA === 'claro' ? 'light' : 'dark', viewport, isMobile: TELA !== 'computador', hasTouch: TELA !== 'computador' })
 page.setDefaultTimeout(15000)
-if (TEMA === 'claro')
-  await page.addInitScript(() => {
-    const tira = () => document.documentElement?.classList.remove('dark')
-    tira()
-    document.addEventListener('readystatechange', tira)
-  })
 page.on('pageerror', (e) => erros.push('erro na página: ' + e.message))
 page.on('console', (m) => {
   if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(m.text()))
@@ -873,6 +867,30 @@ await passo('largura das telas', async () => {
     if (sw > cw + 1) largas.push(`${rota} (${sw} em ${cw})`)
   }
   confere('nenhuma tela passa da largura do aparelho', largas.length === 0, largas.join(', '))
+})
+
+// 15b. Aparência: o tema segue o sistema, e a pessoa pode fixar escuro ou claro
+await passo('aparência', async () => {
+  await ir('/configuracoes')
+  const escuroAgora = () => page.evaluate(() => document.documentElement.classList.contains('dark'))
+  const opcao = (nome) => page.locator('[data-aparencia]').getByRole('radio', { name: nome })
+  const doSistema = TEMA !== 'claro'
+  confere('sem escolha, o tema segue o sistema', (await escuroAgora()) === doSistema && (await opcao('Automático').getAttribute('aria-checked')) === 'true')
+  await opcao(doSistema ? 'Claro' : 'Escuro').click()
+  confere('escolher o tema contrário ao do sistema troca na hora', (await escuroAgora()) === !doSistema)
+  await foto('aparencia')
+  await ir('/configuracoes')
+  confere('a escolha continua depois de recarregar', (await escuroAgora()) === !doSistema)
+  await page.emulateMedia({ colorScheme: doSistema ? 'light' : 'dark' })
+  await page.emulateMedia({ colorScheme: doSistema ? 'dark' : 'light' })
+  confere('tema fixo não muda quando o sistema muda', (await escuroAgora()) === !doSistema)
+  await opcao('Automático').click()
+  confere('voltar ao automático segue o sistema de novo', (await escuroAgora()) === doSistema)
+  await page.emulateMedia({ colorScheme: doSistema ? 'light' : 'dark' })
+  await page.waitForTimeout(200)
+  confere('no automático, o app acompanha quando o sistema muda', (await escuroAgora()) === !doSistema)
+  await page.emulateMedia({ colorScheme: doSistema ? 'dark' : 'light' })
+  await page.waitForTimeout(200)
 })
 
 // 16. Fechar o fio: concluir o resultado, para a conta de teste não acumular ativos

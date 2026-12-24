@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { PerfilCard } from '@/components/conta/PerfilCard'
 import { EntradaCard } from '@/components/conta/EntradaCard'
+import { AparenciaCard } from '@/components/conta/AparenciaCard'
 import { SegurancaCard } from '@/components/conta/SegurancaCard'
 import { MeusDadosCard } from '@/components/conta/MeusDadosCard'
 import { AvisoPrivacidade } from '@/components/conta/AvisoPrivacidade'
@@ -29,12 +30,13 @@ export default function SettingsPage() {
         </span>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Configurações</h1>
-          <p className="text-sm text-muted-foreground">Sua conta, a entrada e a privacidade.</p>
+          <p className="text-sm text-muted-foreground">Sua conta, a entrada, a aparência e a privacidade.</p>
         </div>
       </header>
 
       <PerfilCard />
       <EntradaCard />
+      <AparenciaCard />
 
       <Card className="border-border bg-card">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">

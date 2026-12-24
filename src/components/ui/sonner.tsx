@@ -1,12 +1,13 @@
 /* Toaster Component - A component that displays a toaster (a component that displays a toast) - from shadcn/ui (exposes Toaster) */
 import './sonner.css'
 import { Toaster as Sonner } from 'sonner'
+import { useTemaEmUso } from '@/lib/tema'
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  // O tema do aviso segue o do app (classe "dark" no <html>), não o do sistema da pessoa.
-  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  // O tema do aviso segue o do app (Configurações > Aparência).
+  const theme = useTemaEmUso() === 'escuro' ? 'dark' : 'light'
 
   return (
     <Sonner

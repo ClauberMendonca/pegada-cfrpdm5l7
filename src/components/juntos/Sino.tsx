@@ -110,7 +110,7 @@ export function Sino({ comTexto }: { comTexto?: boolean }) {
           <span
             aria-hidden="true"
             className={cn(
-              'flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground',
+              'flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 ring-1 ring-inset ring-faisca-tinta text-[11px] font-semibold text-primary-foreground',
               !comTexto && 'absolute right-0.5 top-0.5',
             )}
           >
@@ -183,7 +183,7 @@ export function Sino({ comTexto }: { comTexto?: boolean }) {
                 >
                   <span
                     aria-hidden="true"
-                    className={cn('mt-2 h-2 w-2 shrink-0 rounded-full', a.lido ? 'bg-transparent' : 'bg-primary')}
+                    className={cn('mt-2 h-2 w-2 shrink-0 rounded-full', a.lido ? 'bg-transparent' : 'bg-faisca-tinta')}
                   />
                   <span className="min-w-0 flex-1">
                     <span className={cn('block break-words text-[15px] text-foreground', !a.lido && 'font-medium')}>

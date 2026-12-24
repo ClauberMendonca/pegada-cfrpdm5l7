@@ -80,7 +80,7 @@ export function FolhaDeEscolha({ open, onOpenChange, candidatos, projetos, emHoj
                         <span
                           className={cn(
                             'flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
-                            marcado ? 'bg-primary text-primary-foreground' : 'border-2 border-muted-foreground text-transparent',
+                            marcado ? 'bg-primary text-primary-foreground ring-1 ring-inset ring-faisca-tinta' : 'border-2 border-muted-foreground text-transparent',
                           )}
                         >
                           <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />

@@ -96,7 +96,7 @@ export function PropositoPage() {
             type="submit"
             disabled={salvando || !mudou}
             className={cn(
-              'flex h-12 items-center gap-2 rounded-md bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+              'flex h-12 items-center gap-2 rounded-md bg-primary px-6 ring-1 ring-inset ring-faisca-tinta text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
             )}
           >
             {salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

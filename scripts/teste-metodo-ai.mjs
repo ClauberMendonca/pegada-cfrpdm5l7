@@ -196,3 +196,89 @@ test('atenção: um ponto só, o mais sério primeiro', () => {
   const p5 = ex.pontoDeAtencao({ ...nada, esquecidos: [esq] })
   assert.equal(p5.alvo + ' ' + p5.frase, 'responsabilidade Há 3 avanços sem data em "Casa", o mais antigo há 40 dias.')
 })
+
+// --- A pergunta da manhã (pocketbase/src/manha.ts) ---
+const mn = require('../pocketbase/hooks/lib/gerado/manha.js')
+const av = (id, titulo, mais = {}) => ({ id, numero: Number(id.slice(1)), titulo, ...mais })
+const diaVazio = () => ({ data: '2026-12-31', principal: null, para_hoje: [], ficaram_de_antes: [], cobrar_hoje: [] })
+
+test('manhã: sem principal, oferece o próximo passo de cada Resultado e depois o que já está em hoje', () => {
+  const p = mn.perguntaDaManha(
+    {
+      ...diaVazio(),
+      para_hoje: [av('a2', 'Ligar para o banco'), av('a5', 'Pagar a conta'), av('a6', 'Regar as plantas')],
+      candidatos_a_principal: [
+        { resultado: 'Correr 10 km', avanco: av('a1', 'Treinar 5 km') },
+        { resultado: 'Sem avanço aberto', avanco: null },
+        { resultado: 'Casa em ordem', avanco: av('a2', 'Ligar para o banco') },
+      ],
+    },
+    null,
+  )
+  assert.equal(p.sobre, 'principal')
+  assert.deepEqual(p.opcoes.map((o) => o.numero), [1, 2, 3, 4])
+  assert.equal(p.opcoes[0].rotulo, 'AV1 "Treinar 5 km", para "Correr 10 km"')
+  assert.deepEqual(p.opcoes[0].faca, [{ operacao: 'definir_avanco_principal', entrada: { avanco_id: 'a1' } }])
+  assert.equal(p.opcoes[2].rotulo, 'AV5 "Pagar a conta"') // a2 não se repete
+  assert.equal(p.opcoes[3].rotulo, 'Outro')
+  assert.ok(p.opcoes[3].pergunte)
+  assert.deepEqual(p.outras, [])
+})
+
+test('manhã: uma pergunta por vez, na ordem, e "pular" traz a seguinte', () => {
+  const dia = {
+    ...diaVazio(),
+    principal: av('a1', 'Treinar 5 km'),
+    cobrar_hoje: [av('a3', 'Orçamento do telhado', { aguardando: 'o pedreiro' })],
+    ficaram_de_antes: [av('a4', 'Revisar o contrato', { quando: '2026-12-29' })],
+  }
+  const atencao = { tipo: 'passou_do_prazo', id: 'r1', alvo: 'resultado', frase: 'O Resultado R1 "Correr 10 km" passou do prazo há 2 dias.' }
+  const p = mn.perguntaDaManha(dia, atencao)
+  assert.equal(p.sobre, 'cobrar')
+  assert.match(p.texto, /AV3 "Orçamento do telhado" \(o pedreiro\)/)
+  assert.deepEqual(p.outras, ['ficou_de_antes', 'atencao'])
+  assert.deepEqual(p.opcoes[0].faca, [
+    { operacao: 'mudar_situacao_avanco', entrada: { avanco_id: 'a3', situacao: 'aberto' } },
+    { operacao: 'editar_avanco', entrada: { avanco_id: 'a3', quando: '2026-12-31' } },
+  ])
+  // "amanhã" atravessa o ano
+  assert.equal(p.opcoes[1].faca[0].entrada.cobrar_em, '2027-01-01')
+  const p2 = mn.perguntaDaManha(dia, atencao, ['cobrar'])
+  assert.equal(p2.sobre, 'ficou_de_antes')
+  assert.match(p2.texto, /ficou de 29\/12/)
+  assert.deepEqual(p2.opcoes.map((o) => o.rotulo), ['Fica para hoje', 'Amanhã', 'Sem data (Depois)', 'Esperando'])
+  assert.deepEqual(p2.opcoes[2].faca, [{ operacao: 'editar_avanco', entrada: { avanco_id: 'a4', quando: '' } }])
+  const p3 = mn.perguntaDaManha(dia, atencao, ['cobrar', 'ficou_de_antes'])
+  assert.equal(p3.sobre, 'atencao')
+  assert.deepEqual(p3.opcoes.map((o) => o.rotulo), ['Sim, hoje', 'Hoje não'])
+  assert.equal(mn.perguntaDaManha(dia, atencao, ['cobrar', 'ficou_de_antes', 'atencao']), null)
+})
+
+test('manhã: vários que ficaram viram uma pergunta, com até três e uma escolha para todos', () => {
+  const dia = {
+    ...diaVazio(),
+    principal: av('a1', 'Treinar 5 km'),
+    ficaram_de_antes: [av('a2', 'A'), av('a3', 'B'), av('a4', 'C'), av('a5', 'D')],
+  }
+  const p = mn.perguntaDaManha(dia, null)
+  assert.match(p.texto, /\(e mais 1\)/)
+  assert.equal(p.opcoes[1].rotulo, 'Todos para amanhã')
+  assert.deepEqual(p.opcoes[1].faca.map((f) => f.entrada.avanco_id), ['a2', 'a3', 'a4'])
+  assert.equal(p.opcoes[3].rotulo, 'Um de cada vez')
+})
+
+test('manhã: dia cheio pergunta o que sai; ponto de atenção já visto no dia não se repete', () => {
+  const seis = [1, 2, 3, 4, 5, 6].map((n) => av('a' + n, 'Avanço ' + n))
+  const p = mn.perguntaDaManha({ ...diaVazio(), principal: av('a9', 'P'), para_hoje: seis }, null)
+  assert.equal(p.sobre, 'dia_cheio')
+  assert.equal(p.opcoes[0].rotulo, 'AV6 "Avanço 6" vai para amanhã')
+  assert.equal(p.opcoes[3].rotulo, 'Fica tudo como está')
+  assert.deepEqual(p.opcoes[3].faca, [])
+  const cinco = seis.slice(0, 5)
+  assert.equal(mn.perguntaDaManha({ ...diaVazio(), principal: av('a9', 'P'), para_hoje: cinco }, null), null)
+  const repetido = { tipo: 'passou_da_data', id: 'a4', alvo: 'avanco', frase: 'O avanço "X" passou da data há 9 dias.' }
+  const dia = { ...diaVazio(), principal: av('a9', 'P'), ficaram_de_antes: [av('a4', 'X', { quando: '2026-12-22' })] }
+  assert.equal(mn.perguntaDaManha(dia, repetido, ['ficou_de_antes']), null)
+  const outro = mn.perguntaDaManha({ ...diaVazio(), principal: av('a9', 'P') }, repetido)
+  assert.deepEqual(outro.opcoes[0].faca, [{ operacao: 'editar_avanco', entrada: { avanco_id: 'a4', quando: '2026-12-31' } }])
+})

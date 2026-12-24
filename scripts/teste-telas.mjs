@@ -258,6 +258,40 @@ await passo('avanço embaixo da estratégia', async () => {
   confere('o ponto ao lado do avanço escolhe para hoje', true)
 })
 
+// Os toques do Hoje, na linha do avanço: no Mapa e na ficha do resultado
+await passo('toques rápidos no Mapa e na ficha', async () => {
+  await ir('/mapa')
+  const noMapa = arvore().locator('[data-avanco]').filter({ hasText: nomes.estudo }).last()
+  await noMapa.getByRole('button', { name: `Toques rápidos: ${nomes.estudo}` }).click()
+  const toques = await noMapa.locator('[data-toques-do-avanco]').innerText()
+  confere(
+    'a linha do avanço no Mapa abre os toques do Hoje',
+    /Amanhã/.test(toques) && /Esperando/.test(toques) && /Depois/.test(toques) && /Repetir todo dia/.test(toques) && /Repetir toda semana/.test(toques),
+    toques,
+  )
+  await noMapa.getByRole('button', { name: 'Amanhã', exact: true }).click()
+  await arvore().getByRole('button', { name: `Fazer hoje: ${nomes.estudo}` }).waitFor()
+  confere('Amanhã, no Mapa, tira o avanço de Hoje com um toque', /para \d/.test(await noMapa.innerText()), await noMapa.innerText())
+  await foto('mapa-toques')
+  await abrirResultado()
+  const naFicha = ficha().locator('[data-avanco]').filter({ hasText: nomes.estudo }).last()
+  await naFicha.getByRole('button', { name: `Toques rápidos: ${nomes.estudo}` }).click()
+  await foto('ficha-toques')
+  await naFicha.getByRole('button', { name: 'Esperando', exact: true }).click()
+  await naFicha.getByLabel('De quem ou do quê você está esperando?').fill('a planilha do treinador')
+  await botao('Marcar espera', naFicha).click()
+  await naFicha.getByText('esperando a planilha do treinador').waitFor()
+  confere('Esperando, na ficha, pede de quem e marca a espera', true)
+  // Volta como estava, para o resto do roteiro: aberto e em Hoje.
+  await naFicha.getByRole('button', { name: `Toques rápidos: ${nomes.estudo}` }).click()
+  await naFicha.getByRole('button', { name: 'Chegou', exact: true }).click()
+  await naFicha.getByText('esperando a planilha do treinador').waitFor({ state: 'detached' })
+  confere('Chegou devolve o avanço a aberto', true)
+  await ir('/mapa')
+  await arvore().getByRole('button', { name: `Fazer hoje: ${nomes.estudo}` }).click()
+  await arvore().getByRole('button', { name: `Tirar de Hoje: ${nomes.estudo}` }).waitFor()
+})
+
 await passo('nota no resultado', async () => {
   await abrirResultado()
   const rastro = ficha().locator('[data-rastro]')

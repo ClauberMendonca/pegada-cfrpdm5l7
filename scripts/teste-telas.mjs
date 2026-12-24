@@ -5,7 +5,8 @@
 //
 // Uso:
 //   PEGADA_URL=https://... PEGADA_TESTE_EMAIL=... PEGADA_TESTE_SENHA=... node scripts/teste-telas.mjs
-// Opcional: PEGADA_TESTE_TELA=celular (padrão) ou computador; PEGADA_TESTE_FOTOS=pasta
+// Opcional: PEGADA_TESTE_TELA=celular (padrão) ou computador; PEGADA_TESTE_FOTOS=pasta;
+// PEGADA_TESTE_TEMA=claro tira a classe "dark" da página, para conferir o tema claro nas fotos.
 // Use sempre uma conta só de teste: o roteiro grava registros nela.
 import { mkdirSync } from 'node:fs'
 
@@ -14,6 +15,7 @@ const EMAIL = process.env.PEGADA_TESTE_EMAIL
 const SENHA = process.env.PEGADA_TESTE_SENHA
 const TELA = process.env.PEGADA_TESTE_TELA || 'celular'
 const FOTOS = process.env.PEGADA_TESTE_FOTOS || ''
+const TEMA = process.env.PEGADA_TESTE_TEMA || 'escuro'
 const CHROME = process.env.PEGADA_TESTE_CHROME || undefined
 if (!EMAIL || !SENHA) {
   console.error('Defina PEGADA_TESTE_EMAIL e PEGADA_TESTE_SENHA (conta só de teste).')
@@ -71,6 +73,12 @@ const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-san
 const viewport = TELA === 'computador' ? { width: 1280, height: 900 } : { width: 390, height: 844 }
 const page = await browser.newPage({ viewport, isMobile: TELA !== 'computador', hasTouch: TELA !== 'computador' })
 page.setDefaultTimeout(15000)
+if (TEMA === 'claro')
+  await page.addInitScript(() => {
+    const tira = () => document.documentElement?.classList.remove('dark')
+    tira()
+    document.addEventListener('readystatechange', tira)
+  })
 page.on('pageerror', (e) => erros.push('erro na página: ' + e.message))
 page.on('console', (m) => {
   if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(m.text()))

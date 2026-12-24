@@ -56,7 +56,7 @@ export function TempoDaSemana() {
   if (!tempo) return null
   const total = tempo.total_minutos
   const partes = [
-    { nome: 'Construir', dica: 'Vontades', minutos: tempo.construir, cor: 'bg-primary' },
+    { nome: 'Construir', dica: 'Vontades', minutos: tempo.construir, cor: 'bg-faisca-tinta' },
     { nome: 'Sustentar', dica: 'Responsabilidades', minutos: tempo.sustentar, cor: 'bg-pegada-info' },
     { nome: 'Livres', dica: 'sem fio', minutos: tempo.livres, cor: 'bg-muted-foreground/40' },
   ].filter((p) => p.minutos > 0)

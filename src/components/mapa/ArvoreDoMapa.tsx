@@ -250,7 +250,7 @@ function Avancos({ itens, c }: { itens: MapaAvanco[]; c: Ctx }) {
                   aria-hidden="true"
                   className={cn(
                     'h-2.5 w-2.5 rounded-full',
-                    a.hoje ? 'bg-primary' : 'border-2 border-input',
+                    a.hoje ? 'bg-faisca-tinta' : 'border-2 border-input',
                   )}
                 />
               </button>

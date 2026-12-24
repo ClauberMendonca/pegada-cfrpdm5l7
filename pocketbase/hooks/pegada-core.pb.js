@@ -29,6 +29,7 @@ function pegadaRota(e) {
   // compiladas por `pnpm build:servidor`. É um .js comum: o require funciona.
   var ai = require(__hooks + '/lib/gerado/metodo-ai.js')
   var ex = require(__hooks + '/lib/gerado/execucao.js')
+  var mn = require(__hooks + '/lib/gerado/manha.js')
 
   var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
@@ -5769,10 +5770,10 @@ function pegadaRota(e) {
     'LIMITE: até 7 resultados em movimento. É limite de atenção, não de duração: resultado longo fica inteiro, com o prazo verdadeiro, e o que não vai receber avanço agora fica em Depois, sem ocupar vaga. Ao passar de 7, a ferramenta devolve a pergunta ("qual destes cede atenção agora?"). Se a pessoa quiser manter todos, respeite.',
     'RASTRO: ao concluir um avanço de aprender, decidir ou testar (estudo, conversa difícil, experimento, treino), pergunte "o que ficou?" e grave em o_que_ficou. Não pergunte em avanço mecânico (pagar, comprar, levar). Ideia, reflexão ou aprendizado que não é um passo vai para o rastro com anotar, sem criar avanço. Antes de propor o próximo passo de um resultado, leia ver_rastro: o caminho já andado diz o que tentar.',
     'TEMPO: não há relógio. Ao concluir, se a pessoa disser quanto levou (ou se for natural perguntar "levou quanto?" no fechamento do dia), grave em levou_minutos. A Revisão soma o tempo por Vontade, Responsabilidade e Resultado. Nunca cobre o tempo de cada coisa.',
-    'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
+    'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, chame ver_roteiro manha: ele traz o dia e, em "pergunta", a única pergunta a fazer, com as opções numeradas e o que gravar em cada uma (primeiro o principal, oferecendo o próximo passo de cada Resultado ativo; depois o que cobrar, o que ficou de dias anteriores, o dia cheio e o ponto de atenção). Uma pergunta por mensagem; a seguinte só quando a pessoa pedir. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'EXECUÇÃO: quando a pessoa quiser ver o que entregou, se está no combinado ou o que ficou para trás, use ver_execucao. Diga poucos números e aponte o Painel, na Revisão do app, para ela ver o resto.',
-    'DISTÂNCIA: na revisão da semana, pergunte de cada Resultado ativo se ficou mais perto, igual ou mais longe, e grave com dizer_distancia. De manhã, ver_roteiro manha traz no máximo um ponto de atenção: diga só esse.',
+    'DISTÂNCIA: na revisão da semana, pergunte de cada Resultado ativo se ficou mais perto, igual ou mais longe, e grave com dizer_distancia. De manhã, ver_roteiro manha traz no máximo um ponto de atenção, e ele só vira a pergunta do dia quando não há nada antes para decidir.',
     'EXTRATO: para prestar contas de um mês, trimestre ou ano, use ver_extrato. O resumo que você escrever (escrever_resumo_do_extrato) só conta depois que a pessoa confere no app. Nunca arredonde para cima nem omita o que não andou.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
@@ -5861,15 +5862,16 @@ function pegadaRota(e) {
     manha: {
       quando: 'De manhã, ou quando a pessoa perguntar pelo dia.',
       passos: [
-        'Leia "dia" (já vem aqui). Diga o avanço principal com o fio dele em uma linha. Se não houver, pergunte: "Qual avanço mais aproxima um resultado seu hoje?" e registre com definir_avanco_principal.',
-        'Diga os compromissos de hoje com a hora.',
-        'Mostre os avanços de hoje. Se forem mais de cinco, pergunte o que pode sair (escolher_para_hoje com hoje=false, ou editar_avanco com outro quando).',
-        'Se houver ficaram_de_antes, pergunte de uma vez, no máximo três: fica para hoje, outro dia, Esperando ou sem data?',
-        'Se "atencao" vier, diga a frase dele uma vez, sem tom de cobrança, e pergunte se a pessoa quer tratar disso hoje. É um ponto só: não liste o resto do Painel. Se ela disser que não, siga adiante e não repita no mesmo dia.',
-        'Se houver capturas ou propostas pendentes, diga só que existem e ofereça decidir agora ou depois.',
-        'Termine com uma frase curta, sem lista de tarefas longa.',
+        'Leia "dia" (já vem aqui). Se houver avanço principal, diga-o com o fio dele em uma linha. Se não houver, não pergunte aqui: a pergunta vem pronta em "pergunta".',
+        'Diga os compromissos de hoje com a hora e os avanços de hoje, só os títulos, em lista curta.',
+        'Faça UMA pergunta só: a que vem em "pergunta". Use o texto dela e mostre as opções numeradas, do jeito que vieram; se a sua conversa tiver botões, use botões. A pessoa responde com o número ou um toque. Não junte outra pergunta na mesma mensagem.',
+        'Com a resposta, grave o "faca" da opção escolhida, na ordem, sem pedir confirmação: tudo pode ser desfeito. Se a opção tiver "pergunte", faça antes essa pergunta curta. Se a pessoa responder com as palavras dela, fora das opções, siga o que ela disse. Confirme em uma linha.',
+        'Não emende a próxima pergunta. Se "pergunta.outras" não vier vazia, diga em uma linha que ainda há o que decidir e que basta ela pedir "próxima". Aí chame ver_roteiro manha de novo, com "pular" trazendo os assuntos já perguntados nesta conversa.',
+        'Se "pergunta" for de "atencao", é um ponto só: não liste o resto do Painel, não use tom de cobrança e, se ela disser "hoje não", não repita no mesmo dia.',
+        'Capturas e propostas pendentes não viram pergunta: diga só quantas são, em uma linha.',
+        'Se "pergunta" vier nula, não pergunte nada: termine com uma frase curta.',
       ],
-      cuidado: 'A mensagem inteira cabe em uma tela de celular.',
+      cuidado: 'A mensagem inteira cabe em uma tela de celular e termina com uma pergunta, no máximo. Não invente opções: as que vêm prontas saem do que a pessoa já tem.',
     },
     noite: {
       quando: 'No fim do dia.',
@@ -5949,7 +5951,7 @@ function pegadaRota(e) {
     scope: 'ler',
     title: 'Ver o roteiro de um momento',
     description:
-      'Devolve como conduzir a conversa em um momento do método, já com a situação atual da pessoa: primeiro_uso (os primeiros passos), manha (abrir o dia), noite (fechar o dia), semana (revisão), escada (montar ou completar Propósito, Vontades e Responsabilidades), resultado (escrever um resultado na forma do método) ou rodada (planejar os avanços de um resultado). Chame antes de conduzir qualquer um deles.',
+      'Devolve como conduzir a conversa em um momento do método, já com a situação atual da pessoa: primeiro_uso (os primeiros passos), manha (abrir o dia, com uma pergunta só e as opções prontas em "pergunta"), noite (fechar o dia), semana (revisão), escada (montar ou completar Propósito, Vontades e Responsabilidades), resultado (escrever um resultado na forma do método) ou rodada (planejar os avanços de um resultado). Chame antes de conduzir qualquer um deles.',
     schema: {
       type: 'object',
       required: ['momento'],
@@ -5957,6 +5959,12 @@ function pegadaRota(e) {
         momento: {
           type: 'string',
           enum: ['primeiro_uso', 'manha', 'noite', 'semana', 'escada', 'resultado', 'rodada'],
+        },
+        pular: {
+          type: 'array',
+          items: { type: 'string', enum: mn.ASSUNTOS_DA_MANHA },
+          description:
+            'Só em manha: os assuntos já perguntados nesta conversa (o "sobre" de cada pergunta), para receber a próxima.',
         },
       },
     },
@@ -5968,7 +5976,11 @@ function pegadaRota(e) {
       var out = { momento: m, quando: r.quando, passos: r.passos, cuidado: r.cuidado }
       out.comeco = comecoDe(ctx.app, ctx.userId)
       if (m === 'manha' || m === 'noite') out.dia = OPS.ver_fio_de_hoje.run(ctx, {})
-      if (m === 'manha') out.atencao = OPS.ver_execucao.run(ctx, { dias: 7 }).atencao.principal
+      if (m === 'manha') {
+        out.atencao = OPS.ver_execucao.run(ctx, { dias: 7 }).atencao.principal
+        // Uma pergunta só, com as opções prontas: a primeira coisa a decidir no dia.
+        out.pergunta = mn.perguntaDaManha(out.dia, out.atencao, Array.isArray(input.pular) ? input.pular.map(str) : [])
+      }
       if (m === 'semana')
         out.perguntar_distancia = OPS.ver_execucao.run(ctx, { dias: 7 })
           .resultados.filter(function (v) {

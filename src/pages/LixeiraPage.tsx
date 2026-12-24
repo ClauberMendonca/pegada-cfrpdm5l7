@@ -147,7 +147,7 @@ export function LixeiraPage() {
                   <label className="flex h-11 w-8 shrink-0 cursor-pointer items-center justify-center">
                     <input
                       type="checkbox"
-                      className="h-5 w-5 accent-[hsl(var(--primary))]"
+                      className="h-5 w-5 accent-[hsl(var(--faisca-tinta))]"
                       checked={Boolean(marcados[item.id])}
                       onChange={(e) => setMarcados((m) => ({ ...m, [item.id]: e.target.checked }))}
                       aria-label={`Marcar ${item.titulo}`}

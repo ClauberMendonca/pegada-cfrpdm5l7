@@ -481,8 +481,8 @@ export default function ExtratoPage() {
                 {x.tempo.total_minutos > 0 ? (
                   <>
                     <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-[3px]" aria-hidden="true">
-                      {x.tempo.construir > 0 && <span className="bg-primary print:bg-black" style={{ flexGrow: x.tempo.construir }} />}
-                      {x.tempo.sustentar > 0 && <span className="bg-primary/60 print:bg-black/55" style={{ flexGrow: x.tempo.sustentar }} />}
+                      {x.tempo.construir > 0 && <span className="bg-faisca-tinta print:bg-black" style={{ flexGrow: x.tempo.construir }} />}
+                      {x.tempo.sustentar > 0 && <span className="bg-faisca-tinta/60 print:bg-black/55" style={{ flexGrow: x.tempo.sustentar }} />}
                       {x.tempo.livres > 0 && <span className="bg-muted-foreground/50 print:bg-black/25" style={{ flexGrow: x.tempo.livres }} />}
                     </div>
                     <p className="mt-2 text-[14px] text-foreground">

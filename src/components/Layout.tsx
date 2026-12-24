@@ -237,7 +237,7 @@ export default function Layout() {
           type="button"
           onClick={abrirCaptura}
           className={cn(
-            'mt-6 flex min-h-12 items-center justify-between gap-2 rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
+            'mt-6 flex min-h-12 items-center justify-between gap-2 rounded-md bg-primary px-5 ring-1 ring-inset ring-faisca-tinta text-base font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
             FOCO,
           )}
         >
@@ -272,7 +272,7 @@ export default function Layout() {
                 {item.destino === 'caixa' && pendentes > 0 && (
                   <span
                     aria-label={`${pendentes} para decidir`}
-                    className="ml-auto rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground"
+                    className="ml-auto rounded-md bg-primary px-2 py-0.5 ring-1 ring-inset ring-faisca-tinta text-xs font-semibold text-primary-foreground"
                   >
                     {pendentes}
                   </span>
@@ -338,7 +338,7 @@ export default function Layout() {
               onClick={abrirCaptura}
               aria-label="Capturar"
               className={cn(
-                'flex h-[52px] w-[52px] items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
+                'flex h-[52px] w-[52px] items-center justify-center rounded-md bg-primary text-primary-foreground ring-1 ring-inset ring-faisca-tinta transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)]',
                 FOCO,
               )}
             >

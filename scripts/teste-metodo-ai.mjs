@@ -165,3 +165,34 @@ test('extrato: semanas corridas param em hoje e a regra de metade das semanas', 
   assert.equal(ex.cuidadaNoPeriodo(1, 4), false)
   assert.equal(ex.cuidadaNoPeriodo(0, 0), false)
 })
+
+// --- Última etapa do Painel ---
+test('distância: a semana começa na segunda', () => {
+  assert.equal(ex.segundaDe('2026-12-24'), '2026-12-21')
+  assert.equal(ex.segundaDe('2026-12-21'), '2026-12-21')
+  assert.equal(ex.segundaDe('2026-12-27'), '2026-12-21')
+  assert.equal(ex.segundaDe('2027-01-01'), '2026-12-28')
+})
+
+test('atenção: um ponto só, o mais sério primeiro', () => {
+  const nada = { passou_do_prazo: [], prazo_sem_inicio: [], cobrancas_vencidas: [], passou_da_data: { total: 0, avancos: [] }, esquecidos: [] }
+  assert.equal(ex.pontoDeAtencao(nada), null)
+  const esq = { onde: { tipo: 'responsabilidade', id: 'r1', titulo: 'Casa' }, quantidade: 3, mais_velho_dias: 40 }
+  const tudo = {
+    passou_do_prazo: [{ id: 'a', numero: 4, titulo: 'Site no ar', dias: -3 }, { id: 'b', numero: 5, titulo: 'Loja', dias: -10 }],
+    prazo_sem_inicio: [{ id: 'c', numero: 6, titulo: 'Gerente contratado', dias: 20 }],
+    cobrancas_vencidas: [{ id: 'd', titulo: 'Orçamento', aguardando: 'Ana', dias: 2 }],
+    passou_da_data: { total: 1, avancos: [{ id: 'e', titulo: 'Ligar', dias: 9 }] },
+    esquecidos: [esq],
+  }
+  const p1 = ex.pontoDeAtencao(tudo)
+  assert.equal(p1.tipo + ' ' + p1.id, 'passou_do_prazo b')
+  assert.equal(p1.frase, 'O Resultado R5 "Loja" passou do prazo há 10 dias.')
+  const p2 = ex.pontoDeAtencao({ ...tudo, passou_do_prazo: [] })
+  assert.equal(p2.frase, 'O Resultado R6 "Gerente contratado" tem prazo em 20 dias e ainda não tem nenhum avanço feito.')
+  assert.equal(ex.pontoDeAtencao({ ...nada, cobrancas_vencidas: tudo.cobrancas_vencidas }).tipo, 'cobranca_vencida')
+  assert.equal(ex.pontoDeAtencao({ ...nada, passou_da_data: { total: 1, avancos: [{ id: 'e', titulo: 'Ligar', dias: 3 }] } }), null)
+  assert.equal(ex.pontoDeAtencao({ ...nada, passou_da_data: tudo.passou_da_data }).tipo, 'passou_da_data')
+  const p5 = ex.pontoDeAtencao({ ...nada, esquecidos: [esq] })
+  assert.equal(p5.alvo + ' ' + p5.frase, 'responsabilidade Há 3 avanços sem data em "Casa", o mais antigo há 40 dias.')
+})

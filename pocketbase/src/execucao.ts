@@ -145,3 +145,102 @@ export function semanasCorridas(de: string, ate: string, hoje: string): number {
 export function cuidadaNoPeriodo(semanasComCuidado: number, semanas: number): boolean {
   return semanas > 0 && semanasComCuidado * 2 >= semanas
 }
+
+// ------------------------------------------------------------------ atenção e distância
+
+/** A segunda-feira da semana de um dia (AAAA-MM-DD). */
+export function segundaDe(dia: string): string {
+  const d = new Date(dia + 'T00:00:00Z')
+  const desde = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - desde)
+  return d.toISOString().slice(0, 10)
+}
+
+export const DISTANCIAS = ['mais_perto', 'igual', 'mais_longe']
+export const SEMANAS_DE_DISTANCIA = 8
+
+interface ResumoParaAtencao {
+  id: string
+  numero?: number | null
+  titulo: string
+  dias?: number | null
+}
+export interface AtencaoParaEscolher {
+  passou_do_prazo: ResumoParaAtencao[]
+  prazo_sem_inicio: ResumoParaAtencao[]
+  cobrancas_vencidas: { id: string; titulo: string; aguardando?: string; dias: number }[]
+  passou_da_data: { total: number; avancos: { id: string; titulo: string; dias: number }[] }
+  esquecidos: { onde: { tipo: string; id: string; titulo: string }; quantidade: number; mais_velho_dias: number }[]
+}
+export interface PontoDeAtencao {
+  tipo: 'passou_do_prazo' | 'prazo_sem_inicio' | 'cobranca_vencida' | 'passou_da_data' | 'esquecidos'
+  id: string
+  alvo: 'resultado' | 'avanco' | 'responsabilidade' | 'vontade' | 'livre'
+  frase: string
+}
+
+function dias(n: number): string {
+  return n === 1 ? '1 dia' : n + ' dias'
+}
+function nomeDoResultado(r: ResumoParaAtencao): string {
+  return (r.numero ? 'R' + r.numero + ' ' : '') + '"' + r.titulo + '"'
+}
+
+/**
+ * Um ponto de atenção só, o mais sério: Resultado que passou do prazo, depois
+ * prazo perto sem nenhum avanço feito, cobrança vencida, avanço que passou da
+ * data há mais de uma semana e, por fim, o maior grupo de esquecidos. Devolve
+ * null quando nada pede atenção.
+ */
+export function pontoDeAtencao(a: AtencaoParaEscolher): PontoDeAtencao | null {
+  if (a.passou_do_prazo.length > 0) {
+    const r = a.passou_do_prazo.slice().sort((x, y) => (x.dias ?? 0) - (y.dias ?? 0))[0]
+    return {
+      tipo: 'passou_do_prazo',
+      id: r.id,
+      alvo: 'resultado',
+      frase: 'O Resultado ' + nomeDoResultado(r) + ' passou do prazo há ' + dias(Math.abs(r.dias ?? 0)) + '.',
+    }
+  }
+  if (a.prazo_sem_inicio.length > 0) {
+    const r = a.prazo_sem_inicio.slice().sort((x, y) => (x.dias ?? 0) - (y.dias ?? 0))[0]
+    return {
+      tipo: 'prazo_sem_inicio',
+      id: r.id,
+      alvo: 'resultado',
+      frase:
+        'O Resultado ' + nomeDoResultado(r) + ' tem prazo em ' + dias(r.dias ?? 0) + ' e ainda não tem nenhum avanço feito.',
+    }
+  }
+  if (a.cobrancas_vencidas.length > 0) {
+    const c = a.cobrancas_vencidas.slice().sort((x, y) => y.dias - x.dias)[0]
+    return {
+      tipo: 'cobranca_vencida',
+      id: c.id,
+      alvo: 'avanco',
+      frase:
+        'Em Esperando, "' + c.titulo + '" passou do dia de cobrar há ' + dias(c.dias) + (c.aguardando ? ' (' + c.aguardando + ').' : '.'),
+    }
+  }
+  const velho = a.passou_da_data.avancos[0]
+  if (velho && velho.dias > 7) {
+    return {
+      tipo: 'passou_da_data',
+      id: velho.id,
+      alvo: 'avanco',
+      frase: 'O avanço "' + velho.titulo + '" passou da data há ' + dias(velho.dias) + '.',
+    }
+  }
+  if (a.esquecidos.length > 0) {
+    const g = a.esquecidos.slice().sort((x, y) => y.mais_velho_dias - x.mais_velho_dias)[0]
+    return {
+      tipo: 'esquecidos',
+      id: g.onde.id,
+      alvo: g.onde.tipo as PontoDeAtencao['alvo'],
+      frase:
+        (g.quantidade === 1 ? 'Há 1 avanço sem data' : 'Há ' + g.quantidade + ' avanços sem data') +
+        ' em "' + g.onde.titulo + '", o mais antigo há ' + dias(g.mais_velho_dias) + '.',
+    }
+  }
+  return null
+}

@@ -10,14 +10,13 @@ import type { CaptureItem, Project } from '@/types/execution'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { desfazerLote, lote, type LoteItem } from '@/lib/pegada/api'
+import type { LoteItem } from '@/lib/pegada/api'
+import { avisarComDesfazer, emLotes } from '@/components/caixa/lotes'
 import { agruparPorOrigem, lerOrigem, primeiraLinha } from '@/lib/origemDaCaptura'
 import { projectService } from '@/services/projectService'
 import { notificarMudanca } from '@/services/actionService'
 import { cn } from '@/lib/utils'
 
-/** O servidor aceita até 50 operações por lote. */
-const POR_LOTE = 50
 const VISIVEIS_POR_GRUPO = 5
 const SEM_RESULTADO = 'livre'
 
@@ -25,15 +24,6 @@ interface Props {
   pendentes: CaptureItem[]
   onMudou: () => void
   onSair: () => void
-}
-
-async function emLotes(operacoes: LoteItem[]): Promise<string[]> {
-  const ids: string[] = []
-  for (let i = 0; i < operacoes.length; i += POR_LOTE) {
-    const res = await lote(operacoes.slice(i, i + POR_LOTE))
-    ids.push(res.lote_id)
-  }
-  return ids
 }
 
 export function TriagemEmLote({ pendentes, onMudou, onSair }: Props) {
@@ -88,21 +78,7 @@ export function TriagemEmLote({ pendentes, onMudou, onSair }: Props) {
     try {
       lotes.push(...(await emLotes(operacoes)))
       setMarcadas(new Set())
-      toast(feito, {
-        duration: 10000,
-        action: {
-          label: 'Desfazer',
-          onClick: () => {
-            Promise.all(lotes.map((id) => desfazerLote(id)))
-              .then(() => {
-                toast.success('Desfeito: voltaram para a Caixa.')
-                onMudou()
-                notificarMudanca()
-              })
-              .catch((e: Error) => toast.error(e.message))
-          },
-        },
-      })
+      avisarComDesfazer(feito, lotes, onMudou)
     } catch (e) {
       // Lote é tudo ou nada: o pedaço que falhou não gravou nada.
       toast.error(e instanceof Error ? e.message : falha)

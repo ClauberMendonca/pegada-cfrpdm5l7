@@ -45,6 +45,7 @@ const nomes = {
   captura: T('Comprar tênis de corrida'),
   captura2: T('Ideia solta para descartar'),
   importada: T('Curso de milhas concluído'),
+  lista: T('Mercado'),
   direto: T('Comprar meias de corrida'),
 }
 
@@ -517,6 +518,36 @@ await passo('captura importada vira item limpo', async () => {
   confere('o resultado vai direto para Depois', /depois/i.test(fichaTexto), fichaTexto.slice(0, 300))
   confere('a origem e o resto ficam na nota do resultado', fichaTexto.includes('Veio de: Todoist · projeto Objetivo') && fichaTexto.includes('Prioridade Todoist: p4'), fichaTexto.slice(0, 600))
   await foto('resultado-da-captura')
+})
+
+// 9b. Descartar por lista: com várias capturas da mesma origem, a captura da
+// vez oferece descartar a lista inteira, e o Desfazer devolve todas.
+await passo('descartar as capturas de uma lista', async () => {
+  await ir('/caixa')
+  const lista = `Lembretes · lista ${nomes.lista}`
+  for (const item of ['Pão', 'Leite', 'Café']) await capturarNaCaixa(`[${lista}] ${item} ${marca}`)
+  await capturarNaCaixa(`[Lembretes · lista Outra ${marca}] Fica na Caixa ${marca}`)
+  await trazerParaAVez(`Leite ${marca}`)
+  const oferta = daVez().locator('[data-descartar-a-lista]')
+  confere('a captura da vez oferece descartar a lista dela, com a contagem', (await oferta.innerText()).includes('Descartar as 3 desta lista'), await oferta.innerText().catch(() => ''))
+  await foto('descartar-a-lista')
+  await botao(/Descartar as 3 desta lista/, oferta).click()
+  await page.waitForTimeout(1500)
+  await foto('lista-descartada')
+  let caixa = await texto('[data-caixa]')
+  confere('as 3 da lista saem da Caixa e a da outra lista fica', !caixa.includes(nomes.lista) && caixa.includes(`Fica na Caixa ${marca}`), caixa.slice(0, 300))
+  await page.getByRole('button', { name: 'Desfazer' }).first().click()
+  await page.waitForTimeout(1500)
+  caixa = await texto('[data-caixa]')
+  confere('Desfazer devolve as 3 para a Caixa', ['Pão', 'Leite', 'Café'].every((i) => caixa.includes(`${i} ${marca}`)), caixa.slice(0, 400))
+  // Deixa a Caixa como estava para os passos seguintes.
+  await trazerParaAVez(`Café ${marca}`)
+  await botao(/Descartar as 3 desta lista/, daVez()).click()
+  await page.waitForTimeout(1200)
+  await trazerParaAVez(`Fica na Caixa ${marca}`)
+  confere('com uma captura só da lista, a oferta não aparece', (await daVez().locator('[data-descartar-a-lista]').count()) === 0)
+  await botao('Descartar', daVez()).click()
+  await page.waitForTimeout(1000)
 })
 
 // 10. Concluir avanços: a Ação direto, o Estudo deixando rastro

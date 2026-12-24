@@ -1238,6 +1238,45 @@ async function main() {
   const insDono = await http('POST', '/backend/v1/pegada/op/descartar_insight', { token: t, body: { insight_id: insId } })
   const insSemEle = await chamar(agToken, 'listar_insights', {})
   confere('a pessoa descarta o insight e ele sai da lista', insDono.status === 200 && !insSemEle.dados?.resultado?.insights?.some((x) => x.id === insId), insDono)
+
+  // --- O ciclo dos insights: o que resolveu cada um ---
+  const insResolverDescartado = await chamar(agToken, 'resolver_insight', { insight_id: insId, o_que_resolveu: 'x' })
+  confere('insight descartado não entra no ciclo', !!insResolverDescartado.erro, insResolverDescartado)
+  const ins2 = await chamar(agToken, 'registrar_insight', { tipo: 'travou', area: 'app', texto: 'A pessoa descartou as capturas uma a uma.', contexto: 'Caixa' })
+  const ins2Id = ins2.dados?.resultado?.insight_id
+  const insSemResposta = await chamar(agToken, 'resolver_insight', { insight_id: ins2Id })
+  confere('resolver um insight pede o que resolveu', !!insSemResposta.erro, insSemResposta)
+  const insResolvido = await chamar(agToken, 'resolver_insight', { insight_id: ins2Id, o_que_resolveu: 'A Caixa ganhou "Descartar as N desta lista".' })
+  const vistoResolvido = insResolvido.dados?.resultado?.insight
+  confere('agente marca o insight como resolvido, com o que resolveu e quem marcou', !insResolvido.erro && vistoResolvido?.situacao === 'resolvido' && /Descartar as N/.test(vistoResolvido?.resolvido_com || '') && vistoResolvido?.resolvido_por === 'Agente de teste' && !!vistoResolvido?.resolvido_em, insResolvido)
+  const insAbertos = await chamar(agToken, 'listar_insights', {})
+  confere('o resolvido sai da lista dos abertos e entra na conta', !insAbertos.dados?.resultado?.insights?.some((x) => x.id === ins2Id) && insAbertos.dados?.resultado?.resolvidos >= 1, insAbertos)
+  const insResolvidos = await chamar(agToken, 'listar_insights', { situacao: 'resolvidos' })
+  confere('listar_insights com situacao resolvidos traz o que resolveu', insResolvidos.dados?.resultado?.insights?.some((x) => x.id === ins2Id && /Descartar as N/.test(x.resolvido_com || '')) && insResolvidos.dados?.resultado?.insights?.every((x) => x.situacao === 'resolvido'), insResolvidos)
+  const insTodos = await chamar(agToken, 'listar_insights', { situacao: 'todos' })
+  confere('situacao todos não traz o descartado', insTodos.dados?.resultado?.insights?.some((x) => x.id === ins2Id) && !insTodos.dados?.resultado?.insights?.some((x) => x.id === insId), insTodos)
+  const histResolver = await chamar(agToken, 'ver_historico', { limite: 1 })
+  confere('resolver insight não entra no Histórico', histResolver.dados?.resultado?.eventos?.[0]?.id === histDepois.dados?.resultado?.eventos?.[0]?.id, histResolver)
+  const insReaberto = await http('POST', '/backend/v1/pegada/op/resolver_insight', { token: t, body: { insight_id: ins2Id, reabrir: true } })
+  const insDeVolta = await chamar(agToken, 'listar_insights', {})
+  confere('a pessoa reabre o insight e ele volta aos abertos, sem a resposta', insReaberto.status === 200 && insDeVolta.dados?.resultado?.insights?.some((x) => x.id === ins2Id && x.resolvido_com === null), insReaberto)
+  const insPelaPessoa = await http('POST', '/backend/v1/pegada/op/resolver_insight', { token: t, body: { insight_id: ins2Id, o_que_resolveu: 'Resolvido no app.' } })
+  confere('a pessoa também marca como resolvido', insPelaPessoa.status === 200 && insPelaPessoa.json?.resultado?.insight?.resolvido_por === 'Você', insPelaPessoa)
+
+  // --- Sinais de atrito: o app tira sozinho do Histórico ---
+  const atAntes = await chamar(agToken, 'ver_atritos', {})
+  confere('ver_atritos responde com o período e os sinais', !atAntes.erro && Array.isArray(atAntes.dados?.resultado?.sinais) && /^\d{4}-\d{2}-\d{2}$/.test(atAntes.dados?.resultado?.desde || ''), atAntes)
+  const umAUm = []
+  for (let i = 0; i < 6; i++) {
+    const c = await http('POST', '/backend/v1/pegada/op/capturar', { token: t, body: { texto: 'Atrito, captura ' + i } })
+    umAUm.push(acharId(c.json?.resultado))
+  }
+  for (const id of umAUm) await http('POST', '/backend/v1/pegada/op/descartar_captura', { token: t, body: { captura_id: id } })
+  const atDepois = await chamar(agToken, 'ver_atritos', {})
+  const sinalUmAUm = atDepois.dados?.resultado?.sinais?.find((x) => x.tipo === 'um_a_um' && x.operacao === 'descartar_captura')
+  confere('descartar seis capturas uma a uma vira sinal de atrito, com a frase pronta', !!sinalUmAUm && sinalUmAUm.quantos >= 6 && sinalUmAUm.area === 'app' && /Você repetiu "/.test(sinalUmAUm.frase), atDepois)
+  const atRuim = await chamar(agToken, 'ver_atritos', { desde: 'ontem' })
+  confere('ver_atritos recusa data fora do formato', !!atRuim.erro, atRuim)
   const propoe = await chamar(agToken, 'criar_vontade', { titulo: 'Vontade proposta pelo agente', contexto: 'vida' })
   confere('agente que só propõe: a escolha fica pendente', !propoe.erro && propoe.dados?.pendente === true && propoe.dados?.proposta?.status === 'pendente', propoe)
   const negado = await chamar(agToken, 'excluir', { elemento: 'vontade', id: 'x' })

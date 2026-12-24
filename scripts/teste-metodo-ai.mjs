@@ -442,3 +442,103 @@ test('histórico: gesto sem frase própria usa o título da operação', () => {
   assert.equal(linhas[0].resumo, 'Operação nova, 3 vezes')
   assert.deepEqual(hs.emLinhas([]), [])
 })
+
+// --- Sinais de atrito (pocketbase/src/atrito.ts) ---
+const at = require('../pocketbase/hooks/lib/gerado/atrito.js')
+
+/** Um evento como o Histórico guarda; "seg" é quantos segundos depois do começo. */
+const gesto = (id, operacao, seg, extra = {}) => ({
+  id,
+  quem: 'pessoa',
+  agente_id: null,
+  operacao,
+  lote: null,
+  desfaz: null,
+  quando: new Date(Date.UTC(2026, 11, 23, 14, 0, 0) + seg * 1000).toISOString().replace('T', ' '),
+  mudancas: [],
+  ...extra,
+})
+const TITULOS = { descartar_captura: 'Descartar captura', criar_avanco: 'Criar avanço', processar_captura: 'Processar captura' }
+
+test('atrito: o mesmo gesto, um a um, vira sinal; em lote ou em poucas vezes, não', () => {
+  const umAUm = Array.from({ length: 63 }, (_, i) => gesto('d' + i, 'descartar_captura', i * 9))
+  const sinais = at.sinaisDeAtrito(umAUm.slice().reverse(), TITULOS)
+  assert.equal(sinais.length, 1)
+  assert.equal(sinais[0].tipo, 'um_a_um')
+  assert.equal(sinais[0].area, 'app')
+  assert.equal(sinais[0].quantos, 63)
+  assert.equal(sinais[0].minutos, 9)
+  assert.equal(sinais[0].frase, 'Você repetiu "Descartar captura" 63 vezes em seguida, uma a uma, em 9 min')
+  const emLote = umAUm.map((e) => ({ ...e, lote: 'L1' }))
+  assert.deepEqual(at.sinaisDeAtrito(emLote, TITULOS), [])
+  assert.deepEqual(at.sinaisDeAtrito(umAUm.slice(0, at.MINIMO_DO_UM_A_UM - 1), TITULOS), [])
+  const comPausa = [0, 1, 2, 3, 4].map((i) => gesto('p' + i, 'descartar_captura', i * (at.INTERVALO_DO_UM_A_UM_MS / 1000 + 1)))
+  assert.deepEqual(at.sinaisDeAtrito(comPausa, TITULOS), [])
+})
+
+test('atrito: o agente que repete um a um é sinal do agente', () => {
+  const doAgente = [0, 1, 2, 3, 4, 5].map((i) => gesto('a' + i, 'criar_avanco', i * 5, { quem: 'agente', agente_id: 'ag1' }))
+  const [s] = at.sinaisDeAtrito(doAgente, TITULOS)
+  assert.equal(s.area, 'agente')
+  assert.equal(s.frase, 'O agente repetiu "Criar avanço" 6 vezes em seguida, uma a uma, em 1 min, sem usar o lote')
+})
+
+test('atrito: item editado logo depois de nascer conta como correção, uma vez por item', () => {
+  const nasce = (id, seg) =>
+    gesto('c' + id, 'processar_captura', seg, { quem: 'agente', agente_id: 'ag1', lote: 'L9', mudancas: [{ c: 'actions', id, k: 'create', before: {}, after: { title: '[Todoist] x' } }] })
+  const edita = (ev, id, seg, after = { title: 'x' }) => gesto(ev, 'editar_avanco', seg, { mudancas: [{ c: 'actions', id, k: 'update', before: {}, after }] })
+  const sinais = at.sinaisDeAtrito(
+    [
+      nasce('a1', 0),
+      nasce('a2', 1),
+      nasce('a3', 2),
+      edita('e1', 'a1', 60),
+      edita('e1b', 'a1', 70, { context: 'nota' }),
+      edita('e2', 'a2', 400, { title: 'y', context: 'nota' }),
+      // tarde demais: já não é correção
+      edita('e3', 'a3', at.JANELA_DA_CORRECAO_MS / 1000 + 30),
+      // concluir não é corrigir
+      gesto('f1', 'concluir_avanco', 80, { mudancas: [{ c: 'actions', id: 'a3', k: 'update', before: {}, after: { status: 'feita' } }] }),
+    ],
+    TITULOS,
+  )
+  assert.equal(sinais.length, 1)
+  assert.equal(sinais[0].tipo, 'corrigido_logo')
+  assert.equal(sinais[0].area, 'agente')
+  assert.equal(sinais[0].quantos, 2)
+  assert.equal(sinais[0].operacao, 'processar_captura')
+  assert.deepEqual(sinais[0].campos, ['title', 'context'])
+  assert.equal(sinais[0].frase, '2 itens criados pelo agente com "Processar captura" foram editados por você em até 10 min')
+})
+
+test('atrito: o que foi desfeito; um lote desfeito conta uma vez, e um engano da pessoa não conta', () => {
+  const doAgente = { quem: 'agente', agente_id: 'ag1', lote: 'L3' }
+  const sinais = at.sinaisDeAtrito(
+    [
+      gesto('c1', 'criar_avanco', 0, doAgente),
+      gesto('c2', 'criar_avanco', 1, doAgente),
+      gesto('u1', 'desfazer', 30, { desfaz: 'c1' }),
+      gesto('u2', 'desfazer', 31, { desfaz: 'c2' }),
+      gesto('m1', 'descartar_captura', 40),
+      gesto('u3', 'desfazer', 50, { desfaz: 'm1' }),
+    ],
+    TITULOS,
+  )
+  assert.equal(sinais.length, 1)
+  assert.equal(sinais[0].tipo, 'desfeito')
+  assert.equal(sinais[0].quantos, 1)
+  assert.equal(sinais[0].area, 'agente')
+  assert.equal(sinais[0].frase, '"Criar avanço", feita pelo agente, foi desfeita 1 vez')
+})
+
+test('atrito: ligação sugerida que a pessoa trocou, contra as que ela só confirmou', () => {
+  const decide = (id, seg, after) => gesto('l' + id, 'ligar_avanco', seg, { mudancas: [{ c: 'actions', id, k: 'update', before: { link_suggested: true }, after: { link_suggested: false, ...after } }] })
+  const sinais = at.sinaisDeAtrito([decide('1', 0, {}), decide('2', 500, { project_id: 'p2', strategy_id: '' }), decide('3', 1000, {})], TITULOS)
+  assert.equal(sinais.length, 1)
+  assert.equal(sinais[0].tipo, 'ligacao_trocada')
+  assert.equal(sinais[0].quantos, 1)
+  assert.equal(sinais[0].de_quantas, 3)
+  assert.equal(sinais[0].frase, 'De 3 ligações sugeridas pelo agente, você trocou 1')
+  assert.deepEqual(at.sinaisDeAtrito([decide('1', 0, {})], TITULOS), [])
+  assert.deepEqual(at.sinaisDeAtrito([]), [])
+})

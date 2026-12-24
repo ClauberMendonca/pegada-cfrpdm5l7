@@ -22,6 +22,7 @@ import { actionService, notificarMudanca } from '@/services/actionService'
 import type { ActionItem, ActionStatus } from '@/types/execution'
 import { ComQuemEsta } from '@/components/juntos/ComQuemEsta'
 import { LinhaDeAvanco } from '@/components/LinhaDeAvanco'
+import { LigacaoSugeridaNaFicha } from '@/components/LigacaoSugerida'
 import { juntos, primeiroNome, type AvancoJunto } from '@/lib/pegada/juntos'
 
 export function FichaAvancoPage() {
@@ -146,6 +147,7 @@ export function FichaAvancoPage() {
               </button>
             </>
           ) : (
+            <>
             <FioEmNotas
               notas={notasDoFio({
                 vontade: doServidor
@@ -173,6 +175,14 @@ export function FichaAvancoPage() {
                     : null,
               })}
             />
+            {meu && (
+              <LigacaoSugeridaNaFicha
+                avanco={avanco}
+                ocupado={gravando}
+                gravar={(_id, acao, falha) => gravar(falha, acao)}
+              />
+            )}
+            </>
           )
         }
         como={

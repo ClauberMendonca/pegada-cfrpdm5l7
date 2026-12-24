@@ -17,6 +17,7 @@ import { FolhaDeEscolha } from '@/components/hoje/FolhaDeEscolha'
 import { FecharODia } from '@/components/hoje/FecharODia'
 import { AgenteHoje } from '@/components/hoje/AgenteHoje'
 import { CobrarHoje } from '@/components/hoje/CobrarHoje'
+import { LigacoesSugeridas, ligacaoEhSugestao } from '@/components/LigacaoSugerida'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { dayInZone, formatCalendarDay, todayInZone, ownerTimezone } from '@/lib/datetime'
@@ -120,6 +121,12 @@ export const TodayPage: React.FC = () => {
         (a) => a.status === 'aguardando' && Boolean(a.follow_up_on) && (a.follow_up_on as string) <= todayStr,
       ),
     [actions, todayStr],
+  )
+
+  // Abertos cuja ligação um agente deduziu: a pessoa confirma ou troca.
+  const ligacoesSugeridas = useMemo(
+    () => actions.filter((a) => a.user_id === user?.id && ligacaoEhSugestao(a)),
+    [actions, user?.id],
   )
 
   const principal = useMemo(
@@ -502,6 +509,8 @@ export const TodayPage: React.FC = () => {
             </div>
           )}
         </AvancoPrincipalCard>
+
+        <LigacoesSugeridas itens={ligacoesSugeridas} ocupadoId={savingActionId} gravar={gravar} />
 
         {deAntes.length > 0 && (
           <section aria-label="Ficou de antes" className="space-y-1" data-ficou-de-antes>

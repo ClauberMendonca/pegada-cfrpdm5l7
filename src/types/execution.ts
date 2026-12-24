@@ -154,6 +154,8 @@ export interface ActionItem {
   /** Em Esperando: desde quando espera e o dia de cobrar (AAAA-MM-DD). */
   waiting_since?: string
   follow_up_on?: string
+  /** Um agente deduziu a ligação (o fio) e a pessoa ainda não confirmou. */
+  link_suggested?: boolean
   description?: string // a nota: o que é preciso saber antes de agir
   // NUMERAÇÃO PERMANENTE: número do banco (migration 0009); ausente/0 = indisponível.
   sequence_number?: number

@@ -248,6 +248,26 @@ export const actionService = {
     return actionService.getById(id)
   },
 
+  /** A ligação que o agente sugeriu está certa: deixa de ser sugestão. */
+  async confirmarLigacao(id: string): Promise<void> {
+    await op('confirmar_ligacao', { avanco_id: id }, { desfazer: true, onDesfeito: notificarMudanca })
+  },
+
+  /** Troca a ligação com um toque. Sem alvo, o avanço fica livre. */
+  async trocarLigacao(
+    id: string,
+    alvo: { resultado?: string; responsabilidade?: string; vontade?: string },
+  ): Promise<void> {
+    const entrada = alvo.resultado
+      ? { resultado_id: alvo.resultado }
+      : alvo.responsabilidade
+        ? { resultado_id: '', responsabilidade_id: alvo.responsabilidade }
+        : alvo.vontade
+          ? { resultado_id: '', vontade_id: alvo.vontade }
+          : { resultado_id: '', responsabilidade_id: '', vontade_id: '' }
+    await op('ligar_avanco', { avanco_id: id, ...entrada }, { desfazer: true, onDesfeito: notificarMudanca })
+  },
+
   /** `cobrarEm` (AAAA-MM-DD ou '') vale ao mover para Esperando: o dia de cobrar. */
   async updateStatus(
     id: string,

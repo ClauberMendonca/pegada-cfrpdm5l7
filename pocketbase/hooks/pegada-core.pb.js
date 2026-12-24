@@ -200,6 +200,35 @@ function pegadaRota(e) {
     },
   }
 
+  /** As respostas de "mais perto, igual ou mais longe?" das últimas semanas, por Resultado. */
+  function distanciasDe(app, userId, estaSemana) {
+    var desde = new Date(estaSemana + 'T00:00:00Z')
+    desde.setUTCDate(desde.getUTCDate() - 7 * (ex.SEMANAS_DE_DISTANCIA - 1))
+    var lista = todos(app, 'distancias', 'user_id = {:u} && week >= {:d}', {
+      u: userId,
+      d: desde.toISOString().slice(0, 10),
+    })
+    var por = {}
+    for (var i = 0; i < lista.length; i++) {
+      var p = lista[i].getString('project_id')
+      if (!por[p]) por[p] = {}
+      por[p][lista[i].getString('week')] = lista[i].getString('answer')
+    }
+    return por
+  }
+
+  /** A resposta desta semana e as últimas semanas, da mais antiga para a atual ('' = não disse). */
+  function distanciaView(porSemana, estaSemana) {
+    var semanas = []
+    var d = new Date(estaSemana + 'T00:00:00Z')
+    d.setUTCDate(d.getUTCDate() - 7 * (ex.SEMANAS_DE_DISTANCIA - 1))
+    for (var i = 0; i < ex.SEMANAS_DE_DISTANCIA; i++) {
+      semanas.push((porSemana && porSemana[d.toISOString().slice(0, 10)]) || '')
+      d.setUTCDate(d.getUTCDate() + 7)
+    }
+    return { esta_semana: semanas[semanas.length - 1] || null, semanas: semanas }
+  }
+
   function findOwned(app, collection, id, userId, label) {
     if (!id) throw rule('ID_OBRIGATORIO', label + ': informe o id.')
     var rec
@@ -1840,6 +1869,7 @@ function pegadaRota(e) {
         var combinado = { com_data: 0, antes: 0, no_dia: 0, depois: 0, sem_data: 0, remarcados: 0 }
         var porque = { construir: 0, sustentar: 0, livres: 0 }
         var tempo = { total_minutos: 0, construir: 0, sustentar: 0, livres: 0, sem_tempo: 0 }
+        var areas = {}
         var faixa = {}
         var ultimoDaResp = {}
         for (var i = 0; i < done.length; i++) {
@@ -1870,12 +1900,36 @@ function pegadaRota(e) {
             combinado.remarcados++
           var onde = f.apoio === 'vontade' ? 'construir' : f.apoio === 'responsabilidade' ? 'sustentar' : 'livres'
           porque[onde]++
+          // A área é o degrau de cima do fio: a Vontade ou a Responsabilidade.
+          var dona = f.apoio === 'vontade' ? f.vontade : f.apoio === 'responsabilidade' ? f.responsabilidade : null
+          var ak = dona ? f.apoio + ':' + dona.id : 'livre:'
+          if (!areas[ak])
+            areas[ak] = {
+              tipo: dona ? f.apoio : 'livre',
+              id: dona ? dona.id : '',
+              titulo: dona ? dona.titulo : 'Avanços livres',
+              minutos: 0,
+              avancos: 0,
+              sem_tempo: 0,
+            }
+          areas[ak].avancos++
           var min = a.getInt('spent_minutes') || 0
           if (min) {
             tempo.total_minutos += min
             tempo[onde] += min
-          } else tempo.sem_tempo++
+            areas[ak].minutos += min
+          } else {
+            tempo.sem_tempo++
+            areas[ak].sem_tempo++
+          }
         }
+        tempo.por_area = Object.keys(areas)
+          .map(function (k) {
+            return areas[k]
+          })
+          .sort(function (x, y) {
+            return y.minutos - x.minutos || y.avancos - x.avancos
+          })
         combinado.percentual = ex.porCento(combinado.antes + combinado.no_dia, combinado.com_data)
         porque.percentual = ex.porCento(porque.construir + porque.sustentar, entregue.avancos)
 
@@ -1913,6 +1967,8 @@ function pegadaRota(e) {
           .sort(PORPRAZO)
         var semInicio = []
         var foraDoPrazo = []
+        var estaSemana = ex.segundaDe(hoje)
+        var ditas = distanciasDe(app, u, estaSemana)
         var resultados = actives.map(function (r) {
           var acts = todos(app, 'actions', "project_id = {:p} && status != 'cancelada'", { p: r.id })
           var feitos = []
@@ -1949,6 +2005,7 @@ function pegadaRota(e) {
             feitos: feitos,
             abertos_com_data: comData,
             dias_parado: parado,
+            distancia: distanciaView(ditas[r.id], estaSemana),
             estado: ex.estadoDoResultado({
               prazo: prazo,
               hoje: hoje,
@@ -2076,6 +2133,21 @@ function pegadaRota(e) {
         if (combinado.com_data >= 5 && combinado.percentual < 60)
           leitura.push('Menos de 6 em cada 10 avanços com data saíram no combinado.')
 
+        var esquecidos = Object.keys(grupos)
+          .map(function (g) {
+            return grupos[g]
+          })
+          .sort(function (x, y) {
+            return y.quantidade - x.quantidade
+          })
+        var principal = ex.pontoDeAtencao({
+          passou_do_prazo: foraDoPrazo,
+          prazo_sem_inicio: semInicio,
+          cobrancas_vencidas: esperas,
+          passou_da_data: { total: passaram.length, avancos: passaram },
+          esquecidos: esquecidos,
+        })
+
         return {
           periodo_dias: dias,
           hoje: hoje,
@@ -2092,17 +2164,12 @@ function pegadaRota(e) {
           leitura: leitura,
           resultados: resultados,
           atencao: {
+            principal: principal,
             prazo_sem_inicio: semInicio,
             passou_do_prazo: foraDoPrazo,
             passou_da_data: { total: passaram.length, avancos: passaram.slice(0, 20) },
             cobrancas_vencidas: esperas,
-            esquecidos: Object.keys(grupos)
-              .map(function (g) {
-                return grupos[g]
-              })
-              .sort(function (x, y) {
-                return y.quantidade - x.quantidade
-              }),
+            esquecidos: esquecidos,
             capturas: { quantidade: caps.length, mais_velha_dias: capMaisVelha },
             vontades_sem_resultado: vontadesSoltas,
           },
@@ -5143,6 +5210,57 @@ function pegadaRota(e) {
     },
   }
 
+  OPS.dizer_distancia = {
+    scope: 'capturar',
+    write: true,
+    title: 'Dizer se o Resultado ficou mais perto',
+    description:
+      'Guarda a resposta da pessoa à pergunta da revisão semanal, para um Resultado ativo: nesta semana ele ficou "mais_perto", "igual" ou "mais_longe"? É a leitura dela, não uma conta: grave só o que ela disser, sem deduzir pelos avanços. Uma resposta por Resultado e por semana; responder de novo na mesma semana troca a resposta, e resposta vazia apaga. O Painel mostra as últimas semanas ao lado do Resultado.',
+    schema: {
+      type: 'object',
+      required: ['resultado_id', 'resposta'],
+      properties: {
+        resultado_id: S_ID,
+        resposta: { type: 'string', enum: ['mais_perto', 'igual', 'mais_longe', ''], description: 'vazio apaga a resposta da semana' },
+      },
+    },
+    run: function (ctx, input) {
+      var r = findResultado(ctx.app, str(input.resultado_id), ctx.userId)
+      var resposta = str(input.resposta)
+      if (resposta && ex.DISTANCIAS.indexOf(resposta) < 0)
+        throw rule('RESPOSTA', 'resposta deve ser mais_perto, igual ou mais_longe.')
+      var semana = ex.segundaDe(todayFor(ctx.app, ctx.userId))
+      var atual = ctx.app.findRecordsByFilter(
+        'distancias',
+        'user_id = {:u} && project_id = {:p} && week = {:w}',
+        '',
+        1,
+        0,
+        { u: ctx.userId, p: r.id, w: semana },
+      )[0]
+      var nomes = { mais_perto: 'mais perto', igual: 'igual', mais_longe: 'mais longe' }
+      if (!resposta) {
+        if (atual) ctx.app.delete(atual)
+        return { resumo: 'Tirou a resposta da semana de "' + r.getString('title') + '"', semana: semana, resposta: null }
+      }
+      if (r.getString('status') !== 'ativo')
+        throw rule('RESULTADO_NAO_ATIVO', 'A pergunta da semana vale só para Resultado ativo.')
+      if (!atual) {
+        atual = new Record(ctx.app.findCollectionByNameOrId('distancias'))
+        atual.set('user_id', ctx.userId)
+        atual.set('project_id', r.id)
+        atual.set('week', semana)
+      }
+      atual.set('answer', resposta)
+      ctx.app.save(atual)
+      return {
+        resumo: '"' + r.getString('title') + '" ficou ' + nomes[resposta] + ' nesta semana',
+        semana: semana,
+        resposta: resposta,
+      }
+    },
+  }
+
   OPS.listar_insights = {
     scope: 'ler',
     title: 'Ver os insights de melhoria',
@@ -5654,6 +5772,7 @@ function pegadaRota(e) {
     'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'EXECUÇÃO: quando a pessoa quiser ver o que entregou, se está no combinado ou o que ficou para trás, use ver_execucao. Diga poucos números e aponte o Painel, na Revisão do app, para ela ver o resto.',
+    'DISTÂNCIA: na revisão da semana, pergunte de cada Resultado ativo se ficou mais perto, igual ou mais longe, e grave com dizer_distancia. De manhã, ver_roteiro manha traz no máximo um ponto de atenção: diga só esse.',
     'EXTRATO: para prestar contas de um mês, trimestre ou ano, use ver_extrato. O resumo que você escrever (escrever_resumo_do_extrato) só conta depois que a pessoa confere no app. Nunca arredonde para cima nem omita o que não andou.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
@@ -5746,6 +5865,7 @@ function pegadaRota(e) {
         'Diga os compromissos de hoje com a hora.',
         'Mostre os avanços de hoje. Se forem mais de cinco, pergunte o que pode sair (escolher_para_hoje com hoje=false, ou editar_avanco com outro quando).',
         'Se houver ficaram_de_antes, pergunte de uma vez, no máximo três: fica para hoje, outro dia, Esperando ou sem data?',
+        'Se "atencao" vier, diga a frase dele uma vez, sem tom de cobrança, e pergunte se a pessoa quer tratar disso hoje. É um ponto só: não liste o resto do Painel. Se ela disser que não, siga adiante e não repita no mesmo dia.',
         'Se houver capturas ou propostas pendentes, diga só que existem e ofereça decidir agora ou depois.',
         'Termine com uma frase curta, sem lista de tarefas longa.',
       ],
@@ -5767,7 +5887,8 @@ function pegadaRota(e) {
       passos: [
         'Chame ver_resumo_semana. Comece pelo espelho: o que foi concluído, agrupado por resultado.',
         'Mostre o balanço entre construir (Vontades), sustentar (Responsabilidades) e livres, e o tempo somado em "tempo" quando houver. Pergunte se essa divisão é a que a pessoa quer.',
-        'Para cada resultado ativo parado, pergunte: sigo, pauso, deixo para Depois ou abandono? Abandonar é uma escolha legítima (decidir_resultado).',
+        'Para cada resultado em "perguntar_distancia", pergunte: "Nesta semana ele ficou mais perto, igual ou mais longe?" e grave a resposta com dizer_distancia. Uma pergunta curta por resultado, sem pedir justificativa; se ela disser o motivo, guarde com anotar. Não responda por ela a partir dos avanços.',
+        'Para cada resultado ativo parado, ou que ficou "mais longe" duas semanas seguidas, pergunte: sigo, pauso, deixo para Depois ou abandono? Abandonar é uma escolha legítima (decidir_resultado).',
         'Para cada estratégia com sinal de teste, pergunte se a aposta está funcionando. Se não, arquive a estratégia e pergunte por outro caminho.',
         'Passe pelas Esperas abertas: alguma destravou?',
         'Se "lacunas" vier com itens, ofereça fechar uma, e só uma: a primeira da lista. Resultado ativo sem avanço aberto pede uma rodada (ver_rodada) ou vai para Depois.',
@@ -5847,6 +5968,15 @@ function pegadaRota(e) {
       var out = { momento: m, quando: r.quando, passos: r.passos, cuidado: r.cuidado }
       out.comeco = comecoDe(ctx.app, ctx.userId)
       if (m === 'manha' || m === 'noite') out.dia = OPS.ver_fio_de_hoje.run(ctx, {})
+      if (m === 'manha') out.atencao = OPS.ver_execucao.run(ctx, { dias: 7 }).atencao.principal
+      if (m === 'semana')
+        out.perguntar_distancia = OPS.ver_execucao.run(ctx, { dias: 7 })
+          .resultados.filter(function (v) {
+            return !v.distancia.esta_semana
+          })
+          .map(function (v) {
+            return { id: v.id, numero: v.numero, titulo: v.titulo, semanas: v.distancia.semanas }
+          })
       if (m === 'noite') {
         var hoje = todayFor(ctx.app, ctx.userId)
         var purpose = purposeOf(ctx.app, ctx.userId)

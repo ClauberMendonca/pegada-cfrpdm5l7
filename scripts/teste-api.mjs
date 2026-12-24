@@ -1062,6 +1062,42 @@ async function main() {
   const histRuim = await op('ver_historico', { desde: 'ontem' })
   confere('histórico: data inválida é recusada', histRuim.status >= 400, histRuim)
 
+  // --- Histórico em linhas: o lote em uma linha, com filtro de quem fez ---
+  const histLinhas = await op('ver_historico', { em_linhas: true, limite: 200 })
+  const linhasH = histLinhas.json?.resultado?.linhas || []
+  const linhaDoLote = linhasH.find((l) => l.lote === descLote.json?.lote_id)
+  confere(
+    'histórico em linhas: o lote de 12 é uma linha só',
+    histLinhas.status === 200 && linhaDoLote?.tipo === 'lote' && linhaDoLote?.quantos === 12 && linhaDoLote?.resumo === 'Descartou 12 capturas' && linhaDoLote?.eventos?.length === 12,
+    linhaDoLote || histLinhas,
+  )
+  confere('histórico em linhas: o lote desfeito diz quantos foram desfeitos', linhaDoLote?.desfeitos === 12, linhaDoLote)
+  confere(
+    'histórico em linhas: desfazer o lote também é uma linha',
+    linhasH.some((l) => l.tipo === 'sequencia' && l.resumo === 'Desfez 12 mudanças'),
+    linhasH.map((l) => l.resumo).slice(0, 8),
+  )
+  confere('histórico em linhas: menos linhas que eventos', linhasH.length < linhasH.reduce((n, l) => n + l.quantos, 0), linhasH.length)
+  const histCorte = await op('ver_historico', { em_linhas: true, limite: 3 })
+  const corte = histCorte.json?.resultado
+  confere(
+    'histórico em linhas: o limite não parte um lote ao meio',
+    corte?.tem_mais === true && corte?.linhas?.[0]?.quantos === 12 && Boolean(corte?.ate_onde),
+    corte,
+  )
+  const histAntes = await op('ver_historico', { em_linhas: true, limite: 200, antes: corte?.ate_onde })
+  confere(
+    'histórico em linhas: "antes" continua de onde parou',
+    histAntes.status === 200 && (histAntes.json?.resultado?.linhas || []).every((l) => l.ate < corte?.ate_onde),
+    histAntes.json?.resultado?.linhas?.[0],
+  )
+  const histAgentes = await op('ver_historico', { em_linhas: true, quem: 'agentes' })
+  confere('histórico: "quem" agentes não traz o que a pessoa fez', histAgentes.status === 200 && (histAgentes.json?.resultado?.linhas || []).every((l) => l.quem === 'agente'), histAgentes)
+  const histPessoa = await op('ver_historico', { quem: 'pessoa', limite: 20 })
+  confere('histórico: "quem" pessoa traz só o que ela fez', histPessoa.json?.resultado?.eventos?.length > 0 && histPessoa.json.resultado.eventos.every((e) => e.quem !== 'agente'), histPessoa)
+  const histQuemRuim = await op('ver_historico', { quem: 'todo mundo' })
+  confere('histórico: "quem" inválido é recusado', histQuemRuim.status >= 400, histQuemRuim)
+
   // --- Esperando com dia de cobrar ---
   const paraEsperar = await op('criar_avanco', { titulo: 'Orçamento da obra', tipo: 'acao', para_hoje: true })
   const esperaId = acharId(paraEsperar.json?.resultado)
@@ -1277,6 +1313,13 @@ async function main() {
   const histLer = await chamar(exToken, 'ver_historico', { limite: 5 })
   const noHist = (histLer.dados?.resultado?.eventos || []).find((ev) => ev.id === avLer.dados?.evento_id)
   confere('ver_historico mostra a proveniência', noHist?.origem === 'pessoa_disse' && noHist?.motivo === 'ela pediu para começar hoje', histLer)
+  const histSessao = await chamar(exToken, 'ver_historico', { em_linhas: true, sessao: 'conversa-de-teste' })
+  const daSessao = histSessao.dados?.resultado?.linhas || []
+  confere(
+    'histórico em linhas: a linha do agente traz o nome dele, o motivo e a conversa',
+    daSessao.length > 0 && daSessao.every((l) => l.sessao === 'conversa-de-teste' && l.quem === 'agente' && Boolean(l.agente)) && daSessao.some((l) => l.motivo === 'ela pediu para começar hoje'),
+    histSessao,
+  )
   const mapaLer = await chamar(exToken, 'ver_mapa')
   const vNoMapa = (mapaLer.dados?.resultado?.vontades || []).find((v) => v.id === vLerId)
   confere('mapa mostra o avanço dentro da vontade, fora dos livres', (vNoMapa?.avancos || []).some((a) => a.id === avLerId) && !(mapaLer.dados?.resultado?.avancos_livres || []).some((a) => a.id === avLerId), mapaLer)

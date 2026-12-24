@@ -31,6 +31,7 @@ function pegadaRota(e) {
   var ex = require(__hooks + '/lib/gerado/execucao.js')
   var mn = require(__hooks + '/lib/gerado/manha.js')
   var cp = require(__hooks + '/lib/gerado/captura.js')
+  var hs = require(__hooks + '/lib/gerado/historico.js')
 
   var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
@@ -2537,13 +2538,18 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o histórico',
       description:
-        'Mostra quem fez o quê, mais recente primeiro: a pessoa, a IA embutida ou cada agente. Cada item pode ser desfeito enquanto ninguém mexeu de novo no mesmo registro. Use "desde" para ver um período; tem_mais=true avisa que o limite cortou a lista.',
+        'Mostra quem fez o quê, mais recente primeiro: a pessoa, a IA embutida ou cada agente. Cada item pode ser desfeito enquanto ninguém mexeu de novo no mesmo registro. Use "desde" para ver um período; tem_mais=true avisa que o limite cortou a lista. Para ler um período longo, peça em_linhas=true: cada lote e cada gesto repetido em seguida vêm em uma linha só ("Descartou 14 capturas"), com quem fez, o motivo e os eventos dentro. "quem" separa o que a pessoa fez do que os agentes fizeram; "sessao" traz só uma conversa.',
       schema: {
         type: 'object',
         properties: {
           limite: { type: 'integer', minimum: 1, maximum: 500 },
           desde: { type: 'string', description: 'data AAAA-MM-DD: só o que aconteceu a partir desse dia' },
           resultado_id: { type: 'string', description: 'o histórico de um resultado, de todos que participam' },
+          em_linhas: { type: 'boolean', description: 'true: junta cada lote e cada gesto repetido em uma linha; a resposta traz "linhas" no lugar de "eventos"' },
+          quem: { type: 'string', enum: ['pessoa', 'agentes'], description: 'só o que a pessoa fez, ou só o que os agentes fizeram' },
+          agente_id: { type: 'string', description: 'só o que este agente fez' },
+          sessao: { type: 'string', description: 'só o que foi feito nesta conversa (o mesmo texto de _sessao)' },
+          antes: { type: 'string', description: 'continua de onde a lista anterior parou: o "quando" do último evento recebido' },
         },
       },
       run: function (ctx, input) {
@@ -2582,17 +2588,64 @@ function pegadaRota(e) {
           }
         }
         var lim = Math.min(500, parseInt(input.limite, 10) || 30)
-        var list = ctx.app.findRecordsByFilter(
-          'audit_events',
-          'user_id = {:u}' + quando,
-          '-created',
-          lim + 1,
-          0,
-          { u: ctx.userId, d: corte },
-        )
+        var filtro = 'user_id = {:u}' + quando
+        var par = { u: ctx.userId, d: corte }
+        var quemFez = str(input.quem)
+        if (quemFez && quemFez !== 'pessoa' && quemFez !== 'agentes')
+          throw rule('QUEM_INVALIDO', 'Em "quem", use pessoa ou agentes.')
+        // o que a pessoa fez com a sugestão da IA embutida também é dela
+        if (quemFez === 'pessoa') filtro += " && actor_type != 'agente'"
+        if (quemFez === 'agentes') filtro += " && actor_type = 'agente'"
+        if (str(input.agente_id)) {
+          filtro += " && actor_type = 'agente' && agent_id = {:a}"
+          par.a = str(input.agente_id)
+        }
+        if (str(input.sessao)) {
+          filtro += ' && sessao = {:s}'
+          par.s = str(input.sessao)
+        }
+        if (str(input.antes)) {
+          filtro += ' && created < {:antes}'
+          par.antes = str(input.antes)
+        }
+        var list = ctx.app.findRecordsByFilter('audit_events', filtro, '-created', lim + 1, 0, par)
         var mais = list.length > lim
         if (mais) list = list.slice(0, lim)
-        return { tem_mais: mais, eventos: list.map(eventView) }
+        if (!input.em_linhas) return { tem_mais: mais, eventos: list.map(eventView) }
+
+        // O corte não parte um lote ao meio: o que falta dele vem junto.
+        var ultimo = list.length ? list[list.length - 1] : null
+        if (mais && ultimo && ultimo.getString('batch_id')) {
+          var tem = {}
+          for (var i = 0; i < list.length; i++) tem[list[i].id] = true
+          var resto = ctx.app.findRecordsByFilter(
+            'audit_events',
+            'user_id = {:u} && batch_id = {:b}',
+            '-created',
+            0,
+            0,
+            { u: ctx.userId, b: ultimo.getString('batch_id') },
+          )
+          for (var j = 0; j < resto.length; j++) if (!tem[resto[j].id]) list.push(resto[j])
+        }
+        var titulos = {}
+        for (var nomeOp in OPS) titulos[nomeOp] = OPS[nomeOp].title
+        var agentes = {}
+        var linhas = hs.emLinhas(list.map(eventView), titulos)
+        for (var k = 0; k < linhas.length; k++) {
+          var ag = linhas[k].agente_id
+          if (ag && agentes[ag] === undefined) {
+            var reg = safeFind(ctx.app, 'agents', ag)
+            agentes[ag] = reg ? reg.getString('name') : null
+          }
+          linhas[k].agente = ag ? agentes[ag] : null
+        }
+        return {
+          tem_mais: mais,
+          // para pedir a página seguinte em "antes"
+          ate_onde: ultimo ? String(ultimo.get('created')) : null,
+          linhas: linhas,
+        }
       },
     },
 
@@ -6478,7 +6531,7 @@ function pegadaRota(e) {
       },
       conta: [
         { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes, dizer o que cada um pode e ver o que eles anotaram para melhorar o Pegada.' },
-        { nome: 'Histórico', endereco: em('/historico'), para_que: 'Tudo o que foi feito, por quem, com Desfazer.' },
+        { nome: 'Histórico', endereco: em('/historico'), para_que: 'Tudo o que foi feito, por quem e por quê, com Desfazer. Um lote aparece em uma linha que abre; dá para ver só o que a pessoa fez ou só o que cada agente fez.' },
         { nome: 'Lixeira', endereco: em('/lixeira'), para_que: 'O que foi excluído. Restaurar, ou excluir de vez (só a pessoa).' },
         { nome: 'Configurações', endereco: em('/configuracoes'), para_que: 'Perfil, fuso, entrada, privacidade e segurança.' },
       ],

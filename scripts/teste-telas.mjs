@@ -485,7 +485,7 @@ await passo('atividade e desfazer', async () => {
   await ir('/historico')
   const t = await texto('main')
   confere('Atividade registra o que foi feito', /captura/i.test(t), t.slice(0, 200))
-  await botao('Desfazer', page.locator('main')).click()
+  await page.locator('main li[data-linha="evento"]').first().getByRole('button', { name: 'Desfazer', exact: true }).click()
   await page.waitForTimeout(1500)
   await ir('/caixa')
   confere('Desfazer devolve a captura descartada', await pendenteNaCaixa(nomes.captura2))
@@ -548,6 +548,25 @@ await passo('descartar as capturas de uma lista', async () => {
   confere('com uma captura só da lista, a oferta não aparece', (await daVez().locator('[data-descartar-a-lista]').count()) === 0)
   await botao('Descartar', daVez()).click()
   await page.waitForTimeout(1000)
+})
+
+// 9c. Histórico: o que foi feito de uma vez ocupa uma linha, que abre.
+await passo('Histórico: o lote em uma linha', async () => {
+  await ir('/historico')
+  const lote = page.locator('main li[data-linha="lote"]').first()
+  const linha = (await lote.innerText().catch(() => '')).replace(/\s+/g, ' ')
+  confere('o descarte da lista é uma linha só, com a contagem', linha.includes('Descartou 3 capturas'), linha.slice(0, 200))
+  confere('a linha diz quem fez', linha.includes('Você'), linha.slice(0, 200))
+  confere('fechada, a linha não mostra cada captura', !linha.includes(`Café ${marca}`), linha.slice(0, 300))
+  confere('a linha oferece desfazer tudo', (await lote.getByRole('button', { name: 'Desfazer tudo' }).count()) === 1)
+  await lote.getByRole('button', { expanded: false }).click()
+  await page.waitForTimeout(300)
+  const aberta = (await lote.innerText()).replace(/\s+/g, ' ')
+  confere('aberta, a linha mostra cada captura do lote', ['Pão', 'Leite', 'Café'].every((i) => aberta.includes(`${i} ${marca}`)), aberta.slice(0, 400))
+  confere('cada item do lote tem o seu Desfazer', (await lote.getByRole('button', { name: 'Desfazer', exact: true }).count()) === 3)
+  const seq = (await page.locator('main li[data-linha="sequencia"]').allInnerTexts()).join(' | ')
+  confere('o mesmo gesto repetido em seguida também é uma linha', /Capturou \d+ itens/.test(seq), seq.slice(0, 300))
+  await foto('historico-lote-aberto')
 })
 
 // 10. Concluir avanços: a Ação direto, o Estudo deixando rastro

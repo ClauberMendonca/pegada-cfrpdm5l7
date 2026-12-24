@@ -343,3 +343,102 @@ test('captura limpa: a nota respeita o limite e não perde a origem', () => {
   assert.ok(r.nota.length <= 3000)
   assert.ok(r.nota.endsWith('Veio de: App · Lista'))
 })
+
+// --- Histórico em linhas (pocketbase/src/historico.ts) ---
+const hs = require('../pocketbase/hooks/lib/gerado/historico.js')
+
+/** Um evento como ver_historico devolve; "seg" é quantos segundos antes do mais recente. */
+const evento = (id, operacao, seg, extra = {}) => ({
+  id,
+  quem: 'pessoa',
+  agente_id: null,
+  operacao,
+  resumo: operacao + ' ' + id,
+  lote: null,
+  proposta_id: null,
+  desfaz: null,
+  desfeito_em: null,
+  quando: new Date(Date.UTC(2026, 11, 23, 14, 30, 0) - seg * 1000).toISOString().replace('T', ' '),
+  origem: null,
+  executado_por: null,
+  motivo: null,
+  sessao: null,
+  ...extra,
+})
+
+test('histórico: um lote vira uma linha, mesmo com outra coisa no meio', () => {
+  const doAgente = { quem: 'agente', agente_id: 'ag1', lote: 'L1', origem: 'importado', motivo: 'trazer do Todoist', sessao: 'Importar' }
+  const linhas = hs.emLinhas([
+    evento('a', 'capturar', 0, doAgente),
+    evento('x', 'concluir_avanco', 1),
+    evento('b', 'capturar', 2, doAgente),
+    evento('c', 'capturar', 3, { ...doAgente, desfeito_em: '2026-12-23 15:00:00.000Z' }),
+  ])
+  assert.equal(linhas.length, 2)
+  assert.equal(linhas[0].tipo, 'lote')
+  assert.equal(linhas[0].lote, 'L1')
+  assert.equal(linhas[0].resumo, 'Capturou 3 itens')
+  assert.equal(linhas[0].quantos, 3)
+  assert.equal(linhas[0].desfeitos, 1)
+  assert.equal(linhas[0].quem, 'agente')
+  assert.equal(linhas[0].motivo, 'trazer do Todoist')
+  assert.equal(linhas[0].origem, 'importado')
+  assert.equal(linhas[0].sessao, 'Importar')
+  assert.deepEqual(linhas[0].eventos.map((e) => e.id), ['a', 'b', 'c'])
+  assert.equal(linhas[0].de, linhas[0].eventos[2].quando)
+  assert.equal(linhas[0].ate, linhas[0].eventos[0].quando)
+  assert.equal(linhas[1].tipo, 'evento')
+  assert.equal(linhas[1].resumo, 'concluir_avanco x')
+})
+
+test('histórico: lote misturado conta cada gesto, e motivos diferentes não viram um só', () => {
+  const l = (id, op, seg, motivo) => evento(id, op, seg, { lote: 'L2', motivo })
+  const linhas = hs.emLinhas([
+    l('1', 'concluir_avanco', 0, 'feito ontem'),
+    l('2', 'criar_avanco', 1, 'registro'),
+    l('3', 'criar_avanco', 2, 'registro'),
+  ])
+  assert.equal(linhas.length, 1)
+  assert.equal(linhas[0].resumo, '3 mudanças: criou 2 avanços e concluiu 1 avanço')
+  assert.equal(linhas[0].motivo, null)
+  assert.equal(linhas[0].motivos, 2)
+})
+
+test('histórico: o mesmo gesto repetido em seguida vira uma linha; dois não', () => {
+  const linhas = hs.emLinhas([
+    evento('d1', 'descartar_captura', 0),
+    evento('d2', 'descartar_captura', 20),
+    evento('d3', 'descartar_captura', 45),
+    evento('d4', 'descartar_captura', 160),
+    evento('e1', 'editar_avanco', 170),
+    evento('e2', 'editar_avanco', 180),
+  ])
+  assert.deepEqual(linhas.map((l) => [l.tipo, l.quantos]), [['sequencia', 4], ['evento', 1], ['evento', 1]])
+  assert.equal(linhas[0].resumo, 'Descartou 4 capturas')
+  assert.equal(linhas[0].lote, null)
+})
+
+test('histórico: pausa longa, outra mão ou outra conversa quebram a sequência', () => {
+  const pausa = hs.emLinhas([
+    evento('a', 'descartar_captura', 0),
+    evento('b', 'descartar_captura', 10),
+    evento('c', 'descartar_captura', 10 + hs.INTERVALO_DA_SEQUENCIA_MS / 1000 + 1),
+  ])
+  assert.equal(pausa.length, 3)
+  const maos = hs.emLinhas([
+    evento('a', 'criar_avanco', 0, { quem: 'agente', agente_id: 'ag1', sessao: 'A' }),
+    evento('b', 'criar_avanco', 5, { quem: 'agente', agente_id: 'ag1', sessao: 'A' }),
+    evento('c', 'criar_avanco', 10, { quem: 'agente', agente_id: 'ag1', sessao: 'B' }),
+    evento('d', 'criar_avanco', 15),
+  ])
+  assert.equal(maos.length, 4)
+})
+
+test('histórico: gesto sem frase própria usa o título da operação', () => {
+  const linhas = hs.emLinhas(
+    [0, 1, 2].map((i) => evento('n' + i, 'operacao_nova', i)),
+    { operacao_nova: 'Operação nova' },
+  )
+  assert.equal(linhas[0].resumo, 'Operação nova, 3 vezes')
+  assert.deepEqual(hs.emLinhas([]), [])
+})

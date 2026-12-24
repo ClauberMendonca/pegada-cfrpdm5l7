@@ -32,6 +32,7 @@ function pegadaRota(e) {
   var mn = require(__hooks + '/lib/gerado/manha.js')
   var cp = require(__hooks + '/lib/gerado/captura.js')
   var hs = require(__hooks + '/lib/gerado/historico.js')
+  var at = require(__hooks + '/lib/gerado/atrito.js')
 
   var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
@@ -5205,6 +5206,9 @@ function pegadaRota(e) {
       agente: r.getString('agent_name') || null,
       situacao: r.getString('status'),
       quando: String(r.get('created')),
+      resolvido_com: r.getString('resolution') || null,
+      resolvido_em: String(r.get('resolved_at') || '') || null,
+      resolvido_por: r.getString('resolved_by') || null,
     }
   }
 
@@ -5403,13 +5407,18 @@ function pegadaRota(e) {
     scope: 'ler',
     title: 'Ver os insights de melhoria',
     description:
-      'Lista o que os agentes anotaram para melhorar o app e o método, mais recente primeiro, com a contagem por tipo. Use "desde" para ver só um período.',
+      'Lista o que os agentes anotaram para melhorar o app e o método, mais recente primeiro, com a contagem por tipo. Sem "situacao", traz só os que ainda estão abertos; os resolvidos vêm com o que os resolveu (resolvido_com). Use "desde" para ver só um período. Para a análise de melhorias, leia junto ver_atritos.',
     schema: {
       type: 'object',
       properties: {
         desde: { type: 'string', description: 'data AAAA-MM-DD: só o que foi anotado a partir desse dia' },
         tipo: { type: 'string', enum: Object.keys(INSIGHT_TIPOS) },
         area: { type: 'string', enum: INSIGHT_AREAS },
+        situacao: {
+          type: 'string',
+          enum: ['abertos', 'resolvidos', 'todos'],
+          description: 'abertos (padrão): o que ainda espera uma melhoria. resolvidos: o que já foi resolvido, com o que resolveu. todos: os dois.',
+        },
         incluir_descartados: { type: 'boolean' },
         limite: { type: 'integer', minimum: 1, maximum: 500 },
       },
@@ -5417,7 +5426,12 @@ function pegadaRota(e) {
     run: function (ctx, input) {
       var f = ['user_id = {:u}']
       var p = { u: ctx.userId }
-      if (input.incluir_descartados !== true) f.push("status = 'novo'")
+      var sit = str(input.situacao) || 'abertos'
+      if (['abertos', 'resolvidos', 'todos'].indexOf(sit) < 0)
+        throw rule('SITUACAO_INVALIDA', 'Em "situacao", use abertos, resolvidos ou todos.')
+      var quais = sit === 'abertos' ? ["status = 'novo'"] : sit === 'resolvidos' ? ["status = 'resolvido'"] : ["status = 'novo'", "status = 'resolvido'"]
+      if (input.incluir_descartados === true) quais.push("status = 'descartado'")
+      f.push('(' + quais.join(' || ') + ')')
       if (str(input.desde)) {
         if (!isDate(str(input.desde))) throw rule('DATA_INVALIDA', 'Use a data no formato AAAA-MM-DD.')
         f.push('created >= {:d}')
@@ -5447,7 +5461,117 @@ function pegadaRota(e) {
         porTipo[k] = (porTipo[k] || 0) + 1
         porArea[a] = (porArea[a] || 0) + 1
       }
-      return { insights: list.map(insightView), total: list.length, por_tipo: porTipo, por_area: porArea, tipos: INSIGHT_TIPOS }
+      var conta = function (status) {
+        return ctx.app.countRecords('insights', $dbx.hashExp({ user_id: ctx.userId, status: status }))
+      }
+      return {
+        insights: list.map(insightView),
+        total: list.length,
+        por_tipo: porTipo,
+        por_area: porArea,
+        abertos: conta('novo'),
+        resolvidos: conta('resolvido'),
+        tipos: INSIGHT_TIPOS,
+      }
+    },
+  }
+
+  OPS.resolver_insight = {
+    scope: 'capturar',
+    write: false,
+    registra: true,
+    title: 'Marcar um insight como resolvido',
+    description:
+      'Fecha o ciclo de um insight: diz o que o resolveu (a melhoria que entrou no app, a regra nova do manual, ou por que deixou de valer). Ele sai da lista dos abertos e fica guardado com essa resposta. Use quando uma melhoria publicada resolver o que foi anotado; não use para descartar uma nota (isso só a pessoa faz). Com reabrir=true, o insight volta a ficar aberto.',
+    schema: {
+      type: 'object',
+      required: ['insight_id'],
+      properties: {
+        insight_id: S_ID,
+        o_que_resolveu: {
+          type: 'string',
+          maxLength: 500,
+          description: 'Em uma frase, o que resolveu, do jeito que a pessoa reconhece no app (ex.: "A Caixa ganhou Descartar as N desta lista").',
+        },
+        reabrir: { type: 'boolean', description: 'true: o insight volta a ficar aberto' },
+      },
+    },
+    run: function (ctx, input) {
+      var r = findOwned(ctx.app, 'insights', str(input.insight_id), ctx.userId, 'Insight')
+      if (input.reabrir === true) {
+        if (r.getString('status') !== 'resolvido') throw rule('INSIGHT_ABERTO', 'Este insight não está resolvido.')
+        r.set('status', 'novo')
+        r.set('resolution', '')
+        r.set('resolved_at', '')
+        r.set('resolved_by', '')
+        ctx.app.save(r)
+        return { resumo: 'Reabriu o insight', insight: insightView(r) }
+      }
+      var oQue = str(input.o_que_resolveu)
+      if (!oQue) throw rule('RESOLUCAO_OBRIGATORIA', 'Diga em uma frase o que resolveu este insight.')
+      if (r.getString('status') === 'descartado')
+        throw rule('INSIGHT_DESCARTADO', 'A pessoa descartou este insight; ele não entra no ciclo.')
+      r.set('status', 'resolvido')
+      r.set('resolution', oQue.slice(0, 500))
+      r.set('resolved_at', new DateTime())
+      r.set('resolved_by', ctx.actor && ctx.actor.agent ? ctx.actor.agent.getString('name') : 'Você')
+      ctx.app.save(r)
+      return { resumo: 'Marcou o insight como resolvido', insight: insightView(r) }
+    },
+  }
+
+  var ATRITO_MAX_EVENTOS = 3000
+
+  OPS.ver_atritos = {
+    scope: 'ler',
+    title: 'Ver onde o uso emperrou',
+    description:
+      'Mostra os sinais de atrito que o Pegada tira sozinho do Histórico, sem ninguém anotar: o mesmo gesto repetido muitas vezes em seguida, um a um (um_a_um); itens editados poucos minutos depois de criados (corrigido_logo); o que foi desfeito (desfeito); e ligações que o agente deduziu e a pessoa trocou (ligacao_trocada). Cada sinal traz a conta em uma frase e se a melhoria mora no app ou no jeito do agente. Padrão: os últimos 7 dias. Serve à análise de melhorias, junto com listar_insights; não é um retrato da pessoa.',
+    schema: {
+      type: 'object',
+      properties: {
+        desde: { type: 'string', description: 'data AAAA-MM-DD: lê o Histórico a partir desse dia (padrão: 7 dias atrás)' },
+      },
+    },
+    run: function (ctx, input) {
+      var desde = str(input.desde)
+      if (desde && !isDate(desde)) throw rule('DATA_INVALIDA', 'Use a data no formato AAAA-MM-DD.')
+      if (!desde) desde = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
+      var list = ctx.app.findRecordsByFilter(
+        'audit_events',
+        'user_id = {:u} && created >= {:d}',
+        '-created',
+        ATRITO_MAX_EVENTOS + 1,
+        0,
+        { u: ctx.userId, d: desde + ' 00:00:00.000Z' },
+      )
+      var cortado = list.length > ATRITO_MAX_EVENTOS
+      if (cortado) list = list.slice(0, ATRITO_MAX_EVENTOS)
+      var titulos = {}
+      for (var nomeOp in OPS) titulos[nomeOp] = OPS[nomeOp].title
+      var sinais = at.sinaisDeAtrito(
+        list.map(function (ev) {
+          return {
+            id: ev.id,
+            quem: ev.getString('actor_type'),
+            agente_id: ev.getString('agent_id') || null,
+            operacao: ev.getString('op'),
+            lote: ev.getString('batch_id') || null,
+            desfaz: ev.getString('undo_of') || null,
+            quando: String(ev.get('created')),
+            mudancas: lerJson(ev.get('changes')) || [],
+          }
+        }),
+        titulos,
+      )
+      return {
+        desde: desde,
+        eventos_lidos: list.length,
+        // true: o período tem mais eventos do que cabem; os mais antigos ficaram de fora
+        cortado: cortado,
+        sinais: sinais,
+        total: sinais.length,
+      }
     },
   }
 
@@ -5919,7 +6043,7 @@ function pegadaRota(e) {
     'LOTE: quando for repetir a mesma operação em mais de 5 itens (importar de outro app, limpar a Caixa, concluir vários), use executar_em_lote, até 50 por chamada. Na Caixa, nunca descarte ou processe em massa por conta própria: agrupe por origem ou assunto, mostre a contagem e dois ou três exemplos de cada grupo, proponha um destino por grupo e espere o sim. O que precisa de decisão de verdade continua indo um por vez. Depois diga quantos foram e que dá para desfazer o lote inteiro.',
     'DESFAZER: depois de agir, diga em uma linha o que fez. Se a pessoa disser "desfaz", use desfazer com o evento_id que a operação devolveu.',
     'ROTEIROS: para o primeiro uso, a manhã, a noite, a revisão da semana, montar ou completar a escada ("escada"), escrever um resultado ("resultado") e planejar os avanços de um resultado ("rodada"), chame ver_roteiro antes de conduzir. Se você consegue agendar tarefas, ofereça uma vez mandar o Hoje de manhã e perguntar o que avançou à noite, no horário que a pessoa escolher.',
-    'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app.',
+    'MELHORIA: você também ajuda a melhorar o Pegada. Sem interromper a conversa e sem avisar a cada vez, chame registrar_insight quando: a pessoa travar, hesitar ou desistir de algo; uma pergunta ou conceito do método não ficar claro para ela (ou para você); ela pedir algo que o Pegada não faz; uma ferramenta der erro, resposta confusa ou exigir chamadas demais; ou algo funcionar especialmente bem. Um registro por situação, em uma a três frases: o que aconteceu e o que faltou. Não inclua detalhes íntimos da vida dela. Se ela perguntar o que você anotou, use listar_insights; ela também vê tudo em Agentes de IA, no app. Quando uma melhoria do Pegada resolver algo que estava anotado, feche o ciclo com resolver_insight, dizendo em uma frase o que resolveu.',
     'ENSINAR: o método se aprende usando. Quando a pessoa confundir dois conceitos ou perguntar o que é algo, chame explicar e responda em duas ou três frases, com um exemplo dela. Nunca dê aula sem ser pedido.',
     'JEITO DE FALAR: mensagens curtas, uma pergunta por vez, as palavras do método (Avanço, Resultado, Hoje, Caixa, Mapa, Esperando, Depois). Erros de regra voltam com a explicação: corrija e tente de novo, ou explique à pessoa.',
   ]
@@ -6530,7 +6654,7 @@ function pegadaRota(e) {
         dica: 'Troque {id} pelo id que as ferramentas devolvem para mandar à pessoa o link direto do item.',
       },
       conta: [
-        { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes, dizer o que cada um pode e ver o que eles anotaram para melhorar o Pegada.' },
+        { nome: 'Agentes de IA', endereco: em('/agentes'), para_que: 'Ligar e desligar agentes, dizer o que cada um pode, ver o que eles anotaram para melhorar o Pegada (e o que resolveu cada nota) e onde o uso emperrou nos últimos 7 dias.' },
         { nome: 'Histórico', endereco: em('/historico'), para_que: 'Tudo o que foi feito, por quem e por quê, com Desfazer. Um lote aparece em uma linha que abre; dá para ver só o que a pessoa fez ou só o que cada agente fez.' },
         { nome: 'Lixeira', endereco: em('/lixeira'), para_que: 'O que foi excluído. Restaurar, ou excluir de vez (só a pessoa).' },
         { nome: 'Configurações', endereco: em('/configuracoes'), para_que: 'Perfil, fuso, entrada, privacidade e segurança.' },
@@ -6579,7 +6703,9 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },
     { a_pessoa_diz: 'Desfaz', voce: 'desfazer com o evento_id da última operação.' },
     { a_pessoa_diz: 'Não entendi / isso é confuso / queria que desse para...', voce: 'Ajude primeiro. Depois registrar_insight, em silêncio, com o que travou ou faltou.' },
-    { a_pessoa_diz: 'O que você anotou para melhorar o Pegada?', voce: 'listar_insights.' },
+    { a_pessoa_diz: 'O que você anotou para melhorar o Pegada?', voce: 'listar_insights (situacao "todos" mostra também o que já foi resolvido, e com o quê).' },
+    { a_pessoa_diz: 'Onde eu mais travo no app? / o que dá para melhorar no Pegada?', voce: 'ver_atritos, junto com listar_insights. Conte o que os números mostram, sem julgar a pessoa: o sinal é do app ou do seu jeito de conduzir.' },
+    { a_pessoa_diz: 'Isso que você anotou já foi resolvido', voce: 'resolver_insight com o que resolveu.' },
     { a_pessoa_diz: 'Onde eu vejo isso?', voce: 'Responda com o lugar do app e o link, usando "app" deste manual.' },
   ]
 

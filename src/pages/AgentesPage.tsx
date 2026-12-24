@@ -8,6 +8,8 @@ import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { useTituloDaAba } from '@/components/Ficha'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { criarAgente, mcpUrl, mudarEscoposDoAgente, op, revogarAgente } from '@/lib/pegada/api'
 
 interface AgentRow {
@@ -115,6 +117,9 @@ interface Insight {
   contexto: string | null
   agente: string | null
   quando: string
+  resolvido_com: string | null
+  resolvido_em: string | null
+  resolvido_por: string | null
 }
 
 const TIPO_DO_INSIGHT: Record<string, string> = {
@@ -128,14 +133,36 @@ const TIPO_DO_INSIGHT: Record<string, string> = {
 
 const AREA_DO_INSIGHT: Record<string, string> = { app: 'App', metodo: 'Método', agente: 'Agente' }
 
-/** O que os agentes anotaram na conversa para melhorar o app e o método. */
+function LinhaDoInsight({ i }: { i: Insight }) {
+  return (
+    <>
+      <p className="text-[13px] text-muted-foreground">
+        {TIPO_DO_INSIGHT[i.tipo] || i.tipo} · {AREA_DO_INSIGHT[i.area] || i.area}
+        {i.contexto ? ` · ${i.contexto}` : ''} · {quando(i.quando)}
+      </p>
+      <p className="break-words text-sm text-foreground">{i.texto}</p>
+      {i.fala_da_pessoa && <p className="break-words text-sm italic text-muted-foreground">"{i.fala_da_pessoa}"</p>}
+    </>
+  )
+}
+
+/** O que os agentes anotaram na conversa para melhorar o app e o método, e o que resolveu cada nota. */
 function Insights() {
   const [lista, setLista] = useState<Insight[] | null>(null)
+  const [resolvidos, setResolvidos] = useState<Insight[]>([])
   const [todos, setTodos] = useState(false)
+  const [verResolvidos, setVerResolvidos] = useState(false)
+  // o insight que a pessoa está marcando como resolvido, e o que ela escreveu
+  const [resolvendo, setResolvendo] = useState<string | null>(null)
+  const [resposta, setResposta] = useState('')
 
   const carregar = useCallback(async () => {
-    const r = await op<{ insights: Insight[] }>('listar_insights', { limite: 100 })
-    setLista(r.resultado?.insights || [])
+    const [abertos, fechados] = await Promise.all([
+      op<{ insights: Insight[] }>('listar_insights', { limite: 100 }),
+      op<{ insights: Insight[] }>('listar_insights', { situacao: 'resolvidos', limite: 100 }),
+    ])
+    setLista(abertos.resultado?.insights || [])
+    setResolvidos(fechados.resultado?.insights || [])
   }, [])
 
   useEffect(() => {
@@ -161,6 +188,29 @@ function Insights() {
     }
   }
 
+  const resolver = async (id: string) => {
+    try {
+      await op('resolver_insight', { insight_id: id, o_que_resolveu: resposta })
+      setResolvendo(null)
+      setResposta('')
+      await carregar()
+      toast('Insight resolvido', {
+        action: {
+          label: 'Desfazer',
+          onClick: () => reabrir(id),
+        },
+      })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const reabrir = (id: string) => {
+    op('resolver_insight', { insight_id: id, reabrir: true })
+      .then(carregar)
+      .catch((e: Error) => toast.error(e.message))
+  }
+
   if (!lista) return null
   const visiveis = todos ? lista : lista.slice(0, 5)
 
@@ -173,31 +223,63 @@ function Insights() {
       <h2 className="text-[17px] font-semibold text-foreground">O que o agente anotou para melhorar o Pegada</h2>
       <p className="text-sm text-muted-foreground">
         Enquanto conversa com você, o agente anota onde algo travou, o que não ficou claro e o que o app ainda não
-        faz. Essas notas servem para melhorar o app e o método. Descarte o que não quiser guardar.
+        faz. Essas notas servem para melhorar o app e o método. Quando uma melhoria resolve uma nota, ela guarda o
+        que a resolveu. Descarte o que não quiser guardar.
       </p>
       {lista.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nada anotado ainda.</p>
+        <p className="text-sm text-muted-foreground">
+          {resolvidos.length ? 'Nada em aberto.' : 'Nada anotado ainda.'}
+        </p>
       ) : (
         <ul className="space-y-2">
           {visiveis.map((i) => (
-            <li
-              key={i.id}
-              data-insight
-              className="flex items-start justify-between gap-3 rounded-2xl border border-border bg-background p-3"
-            >
+            <li key={i.id} data-insight className="space-y-2 rounded-2xl border border-border bg-background p-3">
               <div className="min-w-0 space-y-1">
-                <p className="text-[13px] text-muted-foreground">
-                  {TIPO_DO_INSIGHT[i.tipo] || i.tipo} · {AREA_DO_INSIGHT[i.area] || i.area}
-                  {i.contexto ? ` · ${i.contexto}` : ''} · {quando(i.quando)}
-                </p>
-                <p className="break-words text-sm text-foreground">{i.texto}</p>
-                {i.fala_da_pessoa && (
-                  <p className="break-words text-sm italic text-muted-foreground">"{i.fala_da_pessoa}"</p>
-                )}
+                <LinhaDoInsight i={i} />
               </div>
-              <Button variant="ghost" className="min-h-11 shrink-0" onClick={() => descartar(i.id)}>
-                Descartar
-              </Button>
+              {resolvendo === i.id ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    resolver(i.id)
+                  }}
+                >
+                  <Label htmlFor={`resolveu-${i.id}`}>O que resolveu?</Label>
+                  <Input
+                    id={`resolveu-${i.id}`}
+                    autoFocus
+                    maxLength={500}
+                    value={resposta}
+                    onChange={(e) => setResposta(e.target.value)}
+                    placeholder="A melhoria que entrou, em uma frase"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" className="min-h-11" disabled={!resposta.trim()}>
+                      Marcar como resolvido
+                    </Button>
+                    <Button type="button" variant="ghost" className="min-h-11" onClick={() => setResolvendo(null)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    variant="ghost"
+                    className="min-h-11"
+                    onClick={() => {
+                      setResolvendo(i.id)
+                      setResposta('')
+                    }}
+                  >
+                    Resolvido
+                  </Button>
+                  <Button variant="ghost" className="min-h-11" onClick={() => descartar(i.id)}>
+                    Descartar
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -206,6 +288,99 @@ function Insights() {
         <Button variant="ghost" className="min-h-11" onClick={() => setTodos((v) => !v)}>
           {todos ? 'Ver menos' : `Ver todos (${lista.length})`}
         </Button>
+      )}
+      {resolvidos.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <Button
+            variant="ghost"
+            className="min-h-11"
+            aria-expanded={verResolvidos}
+            onClick={() => setVerResolvidos((v) => !v)}
+          >
+            {verResolvidos ? 'Esconder os resolvidos' : `Ver os resolvidos (${resolvidos.length})`}
+          </Button>
+          {verResolvidos && (
+            <ul className="space-y-2">
+              {resolvidos.map((i) => (
+                <li
+                  key={i.id}
+                  data-insight-resolvido
+                  className="space-y-2 rounded-2xl border border-border bg-background p-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <LinhaDoInsight i={i} />
+                  </div>
+                  <p className="flex items-start gap-2 break-words text-sm text-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-faisca-tinta" aria-hidden />
+                    <span>
+                      <span className="font-medium">O que resolveu:</span> {i.resolvido_com}
+                      <span className="block text-[13px] text-muted-foreground">
+                        {i.resolvido_por || 'Você'}
+                        {i.resolvido_em ? ` · ${quando(i.resolvido_em)}` : ''}
+                      </span>
+                    </span>
+                  </p>
+                  <Button variant="ghost" className="min-h-11" onClick={() => reabrir(i.id)}>
+                    Reabrir
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+interface Atrito {
+  tipo: string
+  area: string
+  frase: string
+  quantos: number
+  de: string
+  ate: string
+}
+
+const AREA_DO_ATRITO: Record<string, string> = { app: 'Pede melhoria no app', agente: 'Pede ajuste no agente' }
+
+/** O que o Pegada tira sozinho do Histórico: onde o uso emperrou nos últimos 7 dias. */
+function Atritos() {
+  const [sinais, setSinais] = useState<Atrito[] | null>(null)
+
+  useEffect(() => {
+    op<{ sinais: Atrito[] }>('ver_atritos', {})
+      .then((r) => setSinais(r.resultado?.sinais || []))
+      .catch(() => setSinais([]))
+  }, [])
+
+  if (!sinais) return null
+
+  return (
+    <section
+      aria-label="Onde o uso emperrou"
+      data-atritos
+      className="space-y-3 rounded-2xl border border-border bg-card p-5"
+    >
+      <h2 className="text-[17px] font-semibold text-foreground">Onde o uso emperrou nos últimos 7 dias</h2>
+      <p className="text-sm text-muted-foreground">
+        O Pegada tira estes sinais sozinho do Histórico: o mesmo gesto repetido um a um, o que foi corrigido logo
+        depois de criado, o que foi desfeito e as ligações que você trocou. Eles entram na análise semanal de
+        melhorias, junto com as notas do agente. Falam do app, não de você.
+      </p>
+      {sinais.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum sinal nestes dias.</p>
+      ) : (
+        <ul className="space-y-2">
+          {sinais.slice(0, 8).map((s, n) => (
+            <li key={n} data-atrito className="space-y-1 rounded-2xl border border-border bg-background p-3">
+              <p className="break-words text-sm text-foreground">{s.frase}.</p>
+              <p className="text-[13px] text-muted-foreground">
+                {AREA_DO_ATRITO[s.area] || s.area} · {quando(s.ate)}
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )
@@ -379,6 +554,8 @@ export default function AgentesPage() {
       {ativos.length > 0 && <EnsinarOAgente />}
 
       {ativos.length > 0 && <Insights />}
+
+      {ativos.length > 0 && <Atritos />}
 
       <section aria-label="Ligar um agente" className="space-y-4 rounded-2xl border border-border bg-card p-5">
         <h2 className="text-[17px] font-semibold text-foreground">

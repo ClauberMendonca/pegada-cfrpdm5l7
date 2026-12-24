@@ -228,7 +228,7 @@ function LinhaDoTempo({ resultados, hoje }: { resultados: ResultadoNaLinha[]; ho
         <h4 className="font-display text-[17px] font-semibold text-foreground">Resultados ativos, na linha do tempo</h4>
         <ul className="flex flex-wrap gap-x-3.5 text-[12px] text-muted-foreground">
           <li className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-[2px] bg-primary" aria-hidden="true" /> feito por você
+            <span className="h-2 w-2 rounded-[2px] bg-faisca-tinta" aria-hidden="true" /> feito por você
           </li>
           <li className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-[2px] bg-ion" aria-hidden="true" /> com o agente
@@ -281,7 +281,7 @@ function LinhaDoTempo({ resultados, hoje }: { resultados: ResultadoNaLinha[]; ho
                 aria-label={`${r.avancos_feitos} ${r.avancos_feitos === 1 ? 'avanço feito' : 'avanços feitos'}, ${r.avancos_abertos} em aberto${r.prazo ? `, prazo ${diaCurto(r.prazo)}` : ', sem prazo'}`}
               >
                 <span className="absolute left-0 top-[21px] h-0.5 bg-border" style={{ width: `${fim}%` }} />
-                <span className="absolute inset-y-0 w-px bg-primary/50" style={{ left: `${emHoje}%` }} />
+                <span className="absolute inset-y-0 w-px bg-faisca-tinta/50" style={{ left: `${emHoje}%` }} />
                 {r.abertos_com_data.map((a, i) => (
                   <span
                     key={`a${i}`}
@@ -295,7 +295,7 @@ function LinhaDoTempo({ resultados, hoje }: { resultados: ResultadoNaLinha[]; ho
                 {r.feitos.map((f, i) => (
                   <span
                     key={`f${i}`}
-                    className={cn('absolute top-4 -ml-1.5 h-3 w-3', f.por === 'agente' || f.por === 'juntos' ? 'bg-ion' : 'bg-primary')}
+                    className={cn('absolute top-4 -ml-1.5 h-3 w-3', f.por === 'agente' || f.por === 'juntos' ? 'bg-ion' : 'bg-faisca-tinta')}
                     style={{
                       left: `${pos(f.dia)}%`,
                       clipPath: 'polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%)',
@@ -498,7 +498,7 @@ function Responsabilidades({ lista, tempo }: { lista: Execucao['responsabilidade
                     key={i}
                     className={cn(
                       'h-4 rounded-[3px]',
-                      n === 0 ? 'bg-muted' : n === 1 ? 'bg-primary/35' : n <= 3 ? 'bg-primary/65' : 'bg-primary',
+                      n === 0 ? 'bg-muted' : n === 1 ? 'bg-faisca-tinta/35' : n <= 3 ? 'bg-faisca-tinta/65' : 'bg-faisca-tinta',
                     )}
                   />
                 ))}
@@ -759,7 +759,7 @@ export function PainelDeExecucao() {
               {e.avancos > 0 && (
                 <Partes
                   partes={[
-                    { nome: 'você', valor: e.por_quem.pessoa, cor: 'bg-primary' },
+                    { nome: 'você', valor: e.por_quem.pessoa, cor: 'bg-faisca-tinta' },
                     { nome: 'juntos', valor: e.por_quem.juntos, cor: 'bg-ion/60' },
                     { nome: 'agente', valor: e.por_quem.agente, cor: 'bg-ion' },
                     ...(e.por_quem.sem_registro > 0
@@ -809,8 +809,8 @@ export function PainelDeExecucao() {
               {c.com_data > 0 && (
                 <Partes
                   partes={[
-                    { nome: 'antes', valor: c.antes, cor: 'bg-primary' },
-                    { nome: 'no dia', valor: c.no_dia, cor: 'bg-primary/60' },
+                    { nome: 'antes', valor: c.antes, cor: 'bg-faisca-tinta' },
+                    { nome: 'no dia', valor: c.no_dia, cor: 'bg-faisca-tinta/60' },
                     { nome: 'depois', valor: c.depois, cor: 'bg-alerta' },
                   ]}
                 />
@@ -835,8 +835,8 @@ export function PainelDeExecucao() {
               {e.avancos > 0 && (
                 <Partes
                   partes={[
-                    { nome: 'construir', valor: p.construir, cor: 'bg-primary' },
-                    { nome: 'sustentar', valor: p.sustentar, cor: 'bg-primary/60' },
+                    { nome: 'construir', valor: p.construir, cor: 'bg-faisca-tinta' },
+                    { nome: 'sustentar', valor: p.sustentar, cor: 'bg-faisca-tinta/60' },
                     { nome: 'livres', valor: p.livres, cor: 'bg-muted-foreground/50' },
                   ]}
                 />

@@ -265,7 +265,7 @@ export const ReviewPage: React.FC = () => {
                   <span className="text-2xl font-bold text-pegada-warning mt-1 block">
                     {flaggedProjects.length}
                   </span>
-                  <span className="text-[11px] text-pegada-warning/80">
+                  <span className="text-[11px] text-pegada-warning">
                     Resultados sem nenhum avanço “pronto” nem “em andamento” —
                     necessitam de desdobramento
                   </span>

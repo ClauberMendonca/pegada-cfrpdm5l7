@@ -116,7 +116,7 @@ export function OQueFicouHost() {
             className={cn(
               'min-h-11 rounded-full border px-4 text-sm',
               minutos === t.minutos
-                ? 'border-primary bg-primary text-primary-foreground'
+                ? 'border-faisca-tinta bg-primary text-primary-foreground'
                 : 'border-border bg-background text-foreground hover:bg-muted',
             )}
           >

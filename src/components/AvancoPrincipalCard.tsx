@@ -161,7 +161,7 @@ export function AvancoPrincipalCard({ children, onEscolher, fioAoLado }: Props) 
                 type="button"
                 disabled={ocupado}
                 onClick={() => executar(() => actionService.updateStatus(principal.id, 'feita'))}
-                className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-md bg-primary px-6 text-[17px] font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-60"
+                className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-md bg-primary px-6 ring-1 ring-inset ring-faisca-tinta text-[17px] font-semibold text-primary-foreground transition-colors duration-200 hover:bg-[var(--pegada-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-60"
               >
                 {ocupado ? (
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />

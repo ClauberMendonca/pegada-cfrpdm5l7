@@ -73,7 +73,7 @@ function Caixa({ no }: { no: NoDaArvore }) {
         <span className="flex items-center gap-2">
           <span
             aria-hidden="true"
-            className={cn('h-2.5 w-2.5 shrink-0 rounded-full', no.hoje ? 'bg-primary' : 'border-2 border-input')}
+            className={cn('h-2.5 w-2.5 shrink-0 rounded-full', no.hoje ? 'bg-faisca-tinta' : 'border-2 border-input')}
           />
           <span className="min-w-0">{conteudo}</span>
           {no.hoje && <span className="sr-only">Em Hoje</span>}

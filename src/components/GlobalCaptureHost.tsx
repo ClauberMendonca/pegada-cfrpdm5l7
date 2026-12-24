@@ -278,7 +278,7 @@ export function GlobalCaptureHost() {
                       <span
                         className={cn(
                           'flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
-                          marcado ? 'bg-primary text-primary-foreground' : 'border-2 border-muted-foreground text-transparent',
+                          marcado ? 'bg-primary text-primary-foreground ring-1 ring-inset ring-faisca-tinta' : 'border-2 border-muted-foreground text-transparent',
                         )}
                       >
                         <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
@@ -299,7 +299,7 @@ export function GlobalCaptureHost() {
               onClick={() => setHoje((v) => !v)}
               className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-left text-[15px] text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span aria-hidden="true" className={cn('h-2.5 w-2.5 rounded-full', hoje ? 'bg-primary' : 'border-2 border-input')} />
+              <span aria-hidden="true" className={cn('h-2.5 w-2.5 rounded-full', hoje ? 'bg-faisca-tinta' : 'border-2 border-input')} />
               Fazer hoje
             </button>
           </div>

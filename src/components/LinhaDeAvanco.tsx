@@ -73,7 +73,7 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
           role="img"
           aria-label={action.is_next_step ? 'Avanço principal de hoje' : 'Em Hoje'}
           title={action.is_next_step ? 'Avanço principal de hoje' : 'Em Hoje'}
-          className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary"
+          className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-faisca-tinta"
         />
       )}
     </div>

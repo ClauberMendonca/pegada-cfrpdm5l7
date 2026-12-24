@@ -76,7 +76,7 @@ export function FioESemana({ className }: { className?: string }) {
               </div>
             ))}
             <div className="relative pl-5">
-              <span aria-hidden="true" className="absolute -left-1.5 top-[3px] h-3.5 w-3.5 rounded-full bg-primary" />
+              <span aria-hidden="true" className="absolute -left-1.5 top-[3px] h-3.5 w-3.5 rounded-full bg-faisca-tinta" />
               <p className="text-xs text-muted-foreground">Avanço de hoje</p>
               <p className="break-words text-[15px] font-semibold leading-snug text-foreground">{p.titulo}</p>
             </div>
@@ -147,7 +147,7 @@ export function SuaSemana({
                     <div className="w-full rounded-md bg-muted-foreground/25" style={{ height: altura(d.planejados) }} />
                   )}
                   {d.feitos > 0 && (
-                    <div className="w-full rounded-md bg-primary" style={{ height: altura(d.feitos) }} />
+                    <div className="w-full rounded-md bg-faisca-tinta" style={{ height: altura(d.feitos) }} />
                   )}
                 </div>
                 <p className={cn('text-xs', d.dia === hoje ? 'font-semibold text-foreground' : 'text-muted-foreground')}>

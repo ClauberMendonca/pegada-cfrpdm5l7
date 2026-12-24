@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary font-semibold text-primary-foreground hover:bg-[var(--pegada-primary-hover)] active:bg-[var(--pegada-primary-pressed)]',
+          'bg-primary font-semibold text-primary-foreground ring-1 ring-inset ring-faisca-tinta hover:bg-[var(--pegada-primary-hover)] disabled:ring-transparent active:bg-[var(--pegada-primary-pressed)]',
         // Confirma algo que não é a ação principal da tela (aceitar uma sugestão, por exemplo).
         forte: 'bg-foreground font-semibold text-background hover:opacity-90',
         destructive:

@@ -11,6 +11,7 @@ import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { fichaDaResponsabilidade, fichaDaVontade, fichaDoAvanco, fichaDoResultado } from '@/lib/pegada/enderecos'
 import { cn } from '@/lib/utils'
 
+type Distancia = 'mais_perto' | 'igual' | 'mais_longe'
 type Estado = 'no_ritmo' | 'parado' | 'sem_inicio' | 'sem_avanco' | 'passou_do_prazo'
 
 interface ResultadoNaLinha {
@@ -25,6 +26,7 @@ interface ResultadoNaLinha {
   feitos: { dia: string; por: string }[]
   abertos_com_data: { dia: string; vencido: boolean }[]
   dias_parado: number | null
+  distancia?: { esta_semana: Distancia | null; semanas: (Distancia | '')[] }
   estado: Estado
 }
 
@@ -64,10 +66,18 @@ export interface Execucao {
     percentual: number
   }
   com_porque: { construir: number; sustentar: number; livres: number; percentual: number }
-  tempo: { total_minutos: number; construir: number; sustentar: number; livres: number; sem_tempo: number }
+  tempo: {
+    total_minutos: number
+    construir: number
+    sustentar: number
+    livres: number
+    sem_tempo: number
+    por_area?: { tipo: 'vontade' | 'responsabilidade' | 'livre'; id: string; titulo: string; minutos: number; avancos: number; sem_tempo: number }[]
+  }
   leitura: string[]
   resultados: ResultadoNaLinha[]
   atencao: {
+    principal?: { tipo: string; id: string; alvo: string; frase: string } | null
     prazo_sem_inicio: ResumoDeResultado[]
     passou_do_prazo: ResumoDeResultado[]
     passou_da_data: { total: number; avancos: { id: string; titulo: string; quando: string; dias: number }[] }
@@ -368,6 +378,12 @@ function PedeAtencao({ a }: { a: Execucao['atencao'] }) {
     <section className={cartao} aria-label="Pede atenção" data-painel-atencao>
       <h4 className="font-display text-[17px] font-semibold text-foreground">Pede atenção</h4>
       {total === 0 && <p className="mt-2 text-[14px] text-muted-foreground">Nada ficando para trás agora.</p>}
+      {a.principal && (
+        <p className="mt-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-[14px] text-foreground" data-painel-primeiro>
+          <span className="mr-2 font-medium">Primeiro.</span>
+          {a.principal.frase}
+        </p>
+      )}
       {urgentes > 0 && (
         <>
           <p className={cn(rotulo, 'mt-3')}>Prazo do Resultado</p>
@@ -506,6 +522,147 @@ function Responsabilidades({ lista, tempo }: { lista: Execucao['responsabilidade
       )}
     </section>
   )
+}
+
+const DISTANCIAS: { valor: Distancia; nome: string; sinal: string; cor: string }[] = [
+  { valor: 'mais_perto', nome: 'mais perto', sinal: '↗', cor: 'text-faisca-tinta' },
+  { valor: 'igual', nome: 'igual', sinal: '→', cor: 'text-muted-foreground' },
+  { valor: 'mais_longe', nome: 'mais longe', sinal: '↘', cor: 'text-alerta' },
+]
+
+/** A pergunta da semana: cada Resultado ativo ficou mais perto, igual ou mais longe? */
+function Distancia({ resultados, aoMudar }: { resultados: ResultadoNaLinha[]; aoMudar: () => void | Promise<void> }) {
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const dizer = async (r: ResultadoNaLinha, valor: Distancia) => {
+    setOcupado(r.id)
+    setErro(null)
+    try {
+      await op('dizer_distancia', { resultado_id: r.id, resposta: r.distancia?.esta_semana === valor ? '' : valor })
+      await aoMudar()
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível guardar a resposta.')
+    } finally {
+      setOcupado(null)
+    }
+  }
+  const faltam = resultados.filter((r) => !r.distancia?.esta_semana).length
+  return (
+    <section className={cartao} aria-label="Mais perto, igual ou mais longe" data-painel-distancia>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h4 className="font-display text-[17px] font-semibold text-foreground">
+          Nesta semana, ficou mais perto, igual ou mais longe?
+        </h4>
+        <span className={rotulo}>
+          {faltam === 0 ? 'tudo respondido' : faltam === 1 ? 'falta 1' : `faltam ${faltam}`} · 8 semanas
+        </span>
+      </div>
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        É a sua leitura, não uma conta. Uma resposta por Resultado, por semana.
+      </p>
+      {erro && <p className="mt-2 text-[13px] text-destructive">{erro}</p>}
+      <ul className="mt-2">
+        {resultados.map((r) => {
+          const semanas = r.distancia?.semanas ?? []
+          return (
+            <li
+              key={r.id}
+              className="flex flex-col gap-x-4 gap-y-2 border-b border-border py-2.5 last:border-b-0 md:flex-row md:items-center"
+            >
+              <span className="flex min-w-0 flex-1 items-baseline gap-2 text-[14px] text-foreground">
+                <Selo n={r.numero} />
+                <span className="min-w-0 truncate">{r.titulo}</span>
+              </span>
+              <span
+                className="flex shrink-0 gap-1 font-mono text-[13px]"
+                role="img"
+                aria-label={`Últimas ${semanas.length} semanas: ${semanas.map((s) => DISTANCIAS.find((d) => d.valor === s)?.nome ?? 'sem resposta').join(', ')}`}
+              >
+                {semanas.map((s, i) => {
+                  const d = DISTANCIAS.find((x) => x.valor === s)
+                  return (
+                    <span key={i} className={cn('w-3.5 text-center', d ? d.cor : 'text-muted-foreground/40')}>
+                      {d ? d.sinal : '·'}
+                    </span>
+                  )
+                })}
+              </span>
+              <span className="flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label={`Como ficou ${r.titulo} nesta semana`}>
+                {DISTANCIAS.map((d) => {
+                  const marcado = r.distancia?.esta_semana === d.valor
+                  return (
+                    <button
+                      key={d.valor}
+                      type="button"
+                      disabled={ocupado === r.id}
+                      aria-pressed={marcado}
+                      onClick={() => void dizer(r, d.valor)}
+                      className={cn(
+                        'min-h-11 flex-1 whitespace-nowrap border-r border-border px-3 text-[13px] last:border-r-0 disabled:opacity-60 md:flex-none',
+                        marcado ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60',
+                      )}
+                    >
+                      <span className={cn('mr-1 font-mono', d.cor)} aria-hidden="true">
+                        {d.sinal}
+                      </span>
+                      {d.nome}
+                    </button>
+                  )
+                })}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** Onde foram as horas ditas ao concluir, por Vontade e por Responsabilidade. */
+function HorasPorArea({ tempo }: { tempo: Execucao['tempo'] }) {
+  const areas = (tempo.por_area ?? []).filter((a) => a.minutos > 0)
+  if (areas.length === 0) return null
+  const maior = areas[0].minutos
+  const ROTULO = { vontade: 'Vontade', responsabilidade: 'Responsabilidade', livre: '' } as const
+  return (
+    <section className={cartao} aria-label="Horas por área" data-painel-horas>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h4 className="font-display text-[17px] font-semibold text-foreground">Horas por área</h4>
+        <span className={rotulo}>{horas(tempo.total_minutos)} ditas ao concluir</span>
+      </div>
+      <ul className="mt-3 space-y-2.5">
+        {areas.map((a) => (
+          <li key={a.tipo + a.id} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1">
+            <span className="min-w-0 truncate text-[14px] text-foreground">
+              {a.titulo}
+              {ROTULO[a.tipo] && <span className="ml-2 text-[12px] text-muted-foreground">{ROTULO[a.tipo]}</span>}
+            </span>
+            <span className="font-mono text-[12.5px] text-muted-foreground">
+              {horas(a.minutos)} · {ex(a.minutos, tempo.total_minutos)}%
+            </span>
+            <span className="col-span-2 h-1.5 rounded-full bg-muted" aria-hidden="true">
+              <span
+                className={cn(
+                  'block h-full rounded-full',
+                  a.tipo === 'vontade' ? 'bg-primary' : a.tipo === 'responsabilidade' ? 'bg-primary/60' : 'bg-muted-foreground/50',
+                )}
+                style={{ width: `${Math.max(2, (a.minutos * 100) / maior)}%` }}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {tempo.sem_tempo > 0 && (
+        <p className="mt-3 text-[12.5px] text-muted-foreground">
+          {tempo.sem_tempo === 1 ? '1 avanço concluído ficou' : `${tempo.sem_tempo} avanços concluídos ficaram`} sem tempo, fora da conta.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function ex(parte: number, total: number): number {
+  return total > 0 ? Math.round((parte * 100) / total) : 0
 }
 
 export function PainelDeExecucao() {
@@ -695,6 +852,10 @@ export function PainelDeExecucao() {
           )}
 
           {dados.resultados.length > 0 && <LinhaDoTempo resultados={dados.resultados} hoje={dados.hoje} />}
+
+          {dados.resultados.length > 0 && <Distancia resultados={dados.resultados} aoMudar={carregar} />}
+
+          <HorasPorArea tempo={dados.tempo} />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <PedeAtencao a={dados.atencao} />

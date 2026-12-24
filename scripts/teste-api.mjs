@@ -878,6 +878,44 @@ async function main() {
     Array.isArray(pe.responsabilidades) && pe.responsabilidades.every((r) => r.semanas.length === 12 && ['em_dia', 'esfriando', 'sem_cuidado'].includes(r.estado)),
     pe.responsabilidades,
   )
+  // --- Última etapa do Painel: horas por área, um ponto de atenção e a pergunta da semana ---
+  const areasDoTempo = pe.tempo?.por_area || []
+  confere(
+    'o painel divide as horas por área, e a soma bate com o total',
+    areasDoTempo.length >= 1 &&
+      areasDoTempo.reduce((n, a) => n + a.minutos, 0) === pe.tempo.total_minutos &&
+      areasDoTempo.every((a) => ['vontade', 'responsabilidade', 'livre'].includes(a.tipo) && typeof a.titulo === 'string'),
+    pe.tempo,
+  )
+  confere(
+    'o painel escolhe um ponto de atenção só, com a frase pronta',
+    !!pe.atencao?.principal && typeof pe.atencao.principal.frase === 'string' && pe.atencao.principal.frase.length > 10,
+    pe.atencao?.principal,
+  )
+  const rotManha = (await op('ver_roteiro', { momento: 'manha' })).json?.resultado || {}
+  confere(
+    'o roteiro da manhã traz o mesmo ponto de atenção e manda dizer só ele',
+    rotManha.atencao?.frase === pe.atencao?.principal?.frase && rotManha.passos.some((x) => x.includes('"atencao"')),
+    rotManha.atencao,
+  )
+  confere('sem resposta, a distância vem vazia em 8 semanas', naLinha?.distancia?.esta_semana === null && naLinha.distancia.semanas.length === 8, naLinha?.distancia)
+  const rotSemana = (await op('ver_roteiro', { momento: 'semana' })).json?.resultado || {}
+  confere('a revisão da semana lista o resultado ativo para perguntar', (rotSemana.perguntar_distancia || []).some((r) => r.id === resId), rotSemana.perguntar_distancia)
+  const dz = await op('dizer_distancia', { resultado_id: resId, resposta: 'mais_perto' })
+  const dz2 = await op('dizer_distancia', { resultado_id: resId, resposta: 'mais_longe' })
+  const comDist = ((await op('ver_execucao')).json?.resultado?.resultados || []).find((r) => r.id === resId)
+  confere(
+    'responder de novo na mesma semana troca a resposta, e ela aparece no painel',
+    dz.status === 200 && dz2.status === 200 && comDist?.distancia?.esta_semana === 'mais_longe' && comDist.distancia.semanas[7] === 'mais_longe',
+    comDist?.distancia,
+  )
+  const rotSemana2 = (await op('ver_roteiro', { momento: 'semana' })).json?.resultado || {}
+  confere('respondido, o resultado sai da lista de perguntar', !(rotSemana2.perguntar_distancia || []).some((r) => r.id === resId), rotSemana2.perguntar_distancia)
+  const dzRuim = await op('dizer_distancia', { resultado_id: resId, resposta: 'talvez' })
+  confere('resposta fora das três é recusada', dzRuim.status >= 400, dzRuim)
+  const dzLimpa = await op('dizer_distancia', { resultado_id: resId, resposta: '' })
+  const semDist = ((await op('ver_execucao')).json?.resultado?.resultados || []).find((r) => r.id === resId)
+  confere('resposta vazia apaga a da semana', dzLimpa.status === 200 && semDist?.distancia?.esta_semana === null, semDist?.distancia)
   const alc = await op('decidir_resultado', { resultado_id: resId, decisao: 'alcancado' })
   const exe2 = (await op('ver_execucao', { dias: 7 })).json?.resultado || {}
   const alcancado = (exe2.entregue?.resultados_alcancados || []).find((r) => r.id === resId)

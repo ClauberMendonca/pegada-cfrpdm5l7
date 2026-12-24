@@ -140,3 +140,28 @@ test('execução: porcentagem sem divisão por zero', () => {
   assert.equal(ex.porCento(11, 14), 79)
   assert.equal(ex.porCento(0, 0), 0)
 })
+
+// --- Extrato de execução ---
+test('extrato: mês, trimestre e ano civis com vizinhos para navegar', () => {
+  assert.deepEqual(ex.periodoDoExtrato('mes', '2026-12-24'), {
+    tipo: 'mes', de: '2026-12-01', ate: '2026-12-31', nome: 'dezembro de 2026', anterior: '2026-11-01', proximo: '2027-01-01',
+  })
+  assert.deepEqual(ex.periodoDoExtrato('trimestre', '2026-12-24'), {
+    tipo: 'trimestre', de: '2026-10-01', ate: '2026-12-31', nome: '4º trimestre de 2026', anterior: '2026-07-01', proximo: '2027-01-01',
+  })
+  const ano = ex.periodoDoExtrato('ano', '2026-02-10')
+  assert.equal(ano.de + ' ' + ano.ate + ' ' + ano.nome, '2026-01-01 2026-12-31 2026')
+  assert.equal(ex.periodoDoExtrato('mes', '2028-02-29').ate, '2028-02-29')
+  assert.equal(ex.periodoDoExtrato('qualquer', '2026-03-05').tipo, 'mes')
+  assert.equal(ex.periodoDoExtrato('trimestre', '2027-01-15').anterior, '2026-10-01')
+})
+
+test('extrato: semanas corridas param em hoje e a regra de metade das semanas', () => {
+  assert.equal(ex.semanasCorridas('2026-12-01', '2026-12-31', '2026-12-24'), 4)
+  assert.equal(ex.semanasCorridas('2026-12-01', '2026-12-31', '2027-02-01'), 5)
+  assert.equal(ex.semanasCorridas('2026-12-01', '2026-12-31', '2026-12-01'), 1)
+  assert.equal(ex.semanasCorridas('2027-01-01', '2027-01-31', '2026-12-24'), 0)
+  assert.equal(ex.cuidadaNoPeriodo(2, 4), true)
+  assert.equal(ex.cuidadaNoPeriodo(1, 4), false)
+  assert.equal(ex.cuidadaNoPeriodo(0, 0), false)
+})

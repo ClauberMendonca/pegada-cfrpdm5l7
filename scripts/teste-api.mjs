@@ -882,6 +882,46 @@ async function main() {
   const exe2 = (await op('ver_execucao', { dias: 7 })).json?.resultado || {}
   const alcancado = (exe2.entregue?.resultados_alcancados || []).find((r) => r.id === resId)
   confere('resultado alcançado entra no painel com o dia e a folga contra o prazo', alc.status === 200 && !!alcancado && alcancado.alcancado_em === exe2.hoje, exe2.entregue)
+  // --- Extrato de execução (com o resultado ainda alcançado) ---
+  const ext = await op('ver_extrato', { periodo: 'ano' })
+  const xe = ext.json?.resultado || {}
+  confere('ver o extrato do ano', ext.status === 200 && xe.periodo?.tipo === 'ano' && xe.periodo.de.endsWith('-01-01'), ext)
+  const xAlc = (xe.resultados?.alcancados || []).find((r) => r.id === resId)
+  confere(
+    'o extrato lista o resultado alcançado com folga, avanços e como sei',
+    !!xAlc && xAlc.folga_dias > 0 && xAlc.avancos_ao_todo >= 2 && xAlc.como_sei === 'Termino a prova oficial',
+    xe.resultados,
+  )
+  confere(
+    'o extrato conta os avanços com a faixa de números e a pontualidade',
+    xe.entregue?.avancos >= 2 && xe.entregue.numero_de >= 1 && xe.entregue.numero_ate >= xe.entregue.numero_de && xe.no_combinado?.com_data >= 2,
+    xe.entregue,
+  )
+  confere(
+    'cada responsabilidade vem com as semanas cuidadas no período',
+    (xe.responsabilidades || []).length > 0 && xe.responsabilidades.every((r) => r.semanas >= 1 && r.semanas_cuidadas <= r.semanas),
+    xe.responsabilidades,
+  )
+  const xTrab = (await op('ver_extrato', { periodo: 'ano', contexto: 'trabalho' })).json?.resultado || {}
+  confere(
+    'o recorte trabalho deixa de fora o que é da vida',
+    !(xTrab.resultados?.alcancados || []).some((r) => r.id === resId) && xTrab.entregue?.avancos < xe.entregue.avancos,
+    xTrab.entregue,
+  )
+  const xRuim = await op('ver_extrato', { referencia: 'ontem' })
+  confere('extrato com referência inválida é recusado', xRuim.status >= 400, xRuim)
+  const escreve = await op('escrever_resumo_do_extrato', { periodo: 'ano', texto: 'Ano de arranque: a corrida saiu antes do prazo.' })
+  const xCom = (await op('ver_extrato', { periodo: 'ano' })).json?.resultado || {}
+  confere(
+    'a pessoa escreve o resumo e ele já vale como conferido',
+    escreve.status === 200 && xCom.resumo?.texto.startsWith('Ano de arranque') && xCom.resumo.autor === 'pessoa' && xCom.resumo.conferido === true,
+    xCom.resumo,
+  )
+  const xOutro = (await op('ver_extrato', { periodo: 'mes' })).json?.resultado || {}
+  confere('o resumo é de um período só', xOutro.resumo === null, xOutro.resumo)
+  await op('escrever_resumo_do_extrato', { periodo: 'ano', texto: '' })
+  const xSem = (await op('ver_extrato', { periodo: 'ano' })).json?.resultado || {}
+  confere('texto vazio apaga o resumo', xSem.resumo === null, xSem.resumo)
   const reabre = await op('decidir_resultado', { resultado_id: resId, decisao: 'sigo' })
   const exe3 = (await op('ver_execucao', { dias: 7 })).json?.resultado || {}
   confere(
@@ -1074,6 +1114,24 @@ async function main() {
   confere('dono cria agente que executa por ele', agEx.status === 200 && agEx.json?.agente?.escopos?.length === TUDO.length, agEx)
   const guia = await chamar(exToken, 'ver_guia')
   confere('ver_guia diz o que o agente pode', !guia.erro && guia.dados?.resultado?.voce_pode?.confirmar_na_conversa === true && guia.dados?.resultado?.metodo?.length > 5, guia)
+  // --- Extrato: o resumo do agente espera a conferência da pessoa ---
+  const resAg = await chamar(exToken, 'escrever_resumo_do_extrato', { periodo: 'trimestre', texto: 'Trimestre de manutenção forte.' })
+  const xAg = (await op('ver_extrato', { periodo: 'trimestre' })).json?.resultado || {}
+  confere(
+    'resumo escrito pelo agente fica a conferir',
+    !resAg.erro && xAg.resumo?.autor === 'agente' && xAg.resumo.conferido === false && !!xAg.resumo.agente,
+    xAg.resumo,
+  )
+  await op('escrever_resumo_do_extrato', { periodo: 'trimestre', texto: 'Trimestre de manutenção forte.' })
+  const xConf = (await op('ver_extrato', { periodo: 'trimestre' })).json?.resultado || {}
+  confere(
+    'a pessoa confere e o resumo continua do agente',
+    xConf.resumo?.conferido === true && xConf.resumo.autor === 'agente',
+    xConf.resumo,
+  )
+  await chamar(exToken, 'escrever_resumo_do_extrato', { periodo: 'trimestre', texto: 'Trimestre reescrito.' })
+  const xDeNovo = (await op('ver_extrato', { periodo: 'trimestre' })).json?.resultado || {}
+  confere('agente reescreve e volta a pedir conferência', xDeNovo.resumo?.conferido === false, xDeNovo.resumo)
   const vont = await chamar(exToken, 'criar_vontade', { titulo: 'Vontade criada na conversa', contexto: 'vida' })
   const vontId = vont.dados?.resultado?.vontade_id
   confere('agente com "escolher" cria a vontade direto, com evento', !vont.erro && !!vontId && !!vont.dados?.evento_id && !vont.dados?.pendente, vont)

@@ -147,6 +147,59 @@ function pegadaRota(e) {
     }
   }
 
+  /** Quem executou cada avanço concluído desde um instante, pelo que o Histórico guardou. */
+  function quemExecutou(app, userId, since) {
+    var quem = {}
+    var evs = app.findRecordsByFilter('audit_events', 'user_id = {:u} && created >= {:s}', 'created', 0, 0, {
+      u: userId,
+      s: since,
+    })
+    for (var e = 0; e < evs.length; e++) {
+      var mud = lerJson(evs[e].get('changes')) || []
+      var por = evs[e].getString('executado_por') || (evs[e].getString('actor_type') === 'pessoa' ? 'pessoa' : '')
+      for (var m = 0; m < mud.length; m++) {
+        if (mud[m] && mud[m].c === 'actions' && mud[m].after && mud[m].after.status === 'feita') quem[mud[m].id] = por
+      }
+    }
+    return quem
+  }
+
+  /** O período e o recorte de um Extrato, lidos da entrada. */
+  function lerPeriodoDoExtrato(app, userId, input) {
+    var ref = str(input.referencia) || todayFor(app, userId)
+    if (/^\d{4}-\d{2}$/.test(ref)) ref += '-01'
+    if (!isDate(ref)) throw rule('DATA_INVALIDA', 'referencia deve ser AAAA-MM ou AAAA-MM-DD.')
+    var recorte = str(input.contexto) || 'todos'
+    if (['todos', 'vida', 'trabalho'].indexOf(recorte) < 0)
+      throw rule('CONTEXTO_INVALIDO', 'contexto deve ser todos, vida ou trabalho.')
+    return { periodo: ex.periodoDoExtrato(str(input.periodo) || 'mes', ref), recorte: recorte }
+  }
+
+  function resumoDoExtrato(app, userId, periodo, recorte) {
+    try {
+      return app.findFirstRecordByFilter(
+        'extratos',
+        'user_id = {:u} && period_from = {:d} && period_to = {:a} && scope = {:c}',
+        { u: userId, d: periodo.de, a: periodo.ate, c: recorte },
+      )
+    } catch (_) {
+      return null
+    }
+  }
+
+  var S_PERIODO_DO_EXTRATO = {
+    periodo: { type: 'string', enum: ['mes', 'trimestre', 'ano'], description: 'tamanho do período civil (padrão mes)' },
+    referencia: {
+      type: 'string',
+      description: 'um dia ou mês dentro do período, AAAA-MM-DD ou AAAA-MM (padrão: hoje)',
+    },
+    contexto: {
+      type: 'string',
+      enum: ['todos', 'vida', 'trabalho'],
+      description: 'recorte do Extrato (padrão todos). Use trabalho para mostrar a um chefe sem expor a vida pessoal.',
+    },
+  }
+
   function findOwned(app, collection, id, userId, label) {
     if (!id) throw rule('ID_OBRIGATORIO', label + ': informe o id.')
     var rec
@@ -1773,20 +1826,7 @@ function pegadaRota(e) {
         var purpose = purposeOf(app, u)
         var cache = {}
 
-        // Quem executou cada avanço concluído, pelo que o Histórico guardou.
-        var quem = {}
-        var evs = app.findRecordsByFilter('audit_events', 'user_id = {:u} && created >= {:s}', 'created', 0, 0, {
-          u: u,
-          s: since,
-        })
-        for (var e = 0; e < evs.length; e++) {
-          var mud = lerJson(evs[e].get('changes')) || []
-          var por = evs[e].getString('executado_por') || (evs[e].getString('actor_type') === 'pessoa' ? 'pessoa' : '')
-          for (var m = 0; m < mud.length; m++) {
-            if (mud[m] && mud[m].c === 'actions' && mud[m].after && mud[m].after.status === 'feita')
-              quem[mud[m].id] = por
-          }
-        }
+        var quem = quemExecutou(app, u, since)
 
         var done = app.findRecordsByFilter(
           'actions',
@@ -2068,6 +2108,202 @@ function pegadaRota(e) {
           },
           responsabilidades: responsabilidades,
           responsabilidades_em_dia: emDia,
+        }
+      },
+    },
+
+    ver_extrato: {
+      scope: 'ler',
+      write: false,
+      title: 'Ver o Extrato de execução',
+      description:
+        'O Extrato de um mês, trimestre ou ano civil, feito para ser mostrado a outra pessoa: Resultados alcançados no período (com o número R, a folga contra o prazo, quantos avanços e minutos custaram e o "como sei"), Resultados ainda em aberto, avanços entregues (quantidade, faixa de números AV, quem executou, quanto saiu no combinado), cada Responsabilidade com as semanas em que foi cuidada, o tempo por construir, sustentar e livres, e o resumo do período se já foi escrito. Tudo é contado pelo Pegada, nada é digitado. O recorte "trabalho" deixa a vida pessoal de fora.',
+      schema: { type: 'object', properties: S_PERIODO_DO_EXTRATO },
+      run: function (ctx, input) {
+        var app = ctx.app
+        var u = ctx.userId
+        var lido = lerPeriodoDoExtrato(app, u, input)
+        var per = lido.periodo
+        var recorte = lido.recorte
+        var hoje = todayFor(app, u)
+        var tz = fusoDe(app, u)
+        var purpose = purposeOf(app, u)
+        var cache = {}
+        // Um dia de folga de cada lado cobre a diferença entre o fuso da pessoa e o UTC do banco.
+        var desde = per.anterior <= per.de ? ex.diasEntre(per.de, hoje) + 2 : 0
+        var since = new DateTime().addDate(0, 0, -Math.max(1, desde)).string()
+        var quem = quemExecutou(app, u, since)
+        var contextoDe = function (a, f) {
+          var dono = f.resultado
+            ? safeFind(app, 'projects', f.resultado.id)
+            : f.responsabilidade
+              ? safeFind(app, 'responsibilities', f.responsabilidade.id)
+              : f.vontade
+                ? safeFind(app, 'wishes', f.vontade.id)
+                : null
+          return (dono && dono.getString('context')) || a.getString('context') || 'vida'
+        }
+        var cabe = function (ctxDoItem) {
+          return recorte === 'todos' || ctxDoItem === recorte
+        }
+
+        var done = app.findRecordsByFilter(
+          'actions',
+          "user_id = {:u} && status = 'feita' && completed_at >= {:s}",
+          'completed_at',
+          0,
+          0,
+          { u: u, s: since },
+        )
+        var semanas = ex.semanasCorridas(per.de, per.ate, hoje)
+        var entregue = { avancos: 0, numero_de: null, numero_ate: null, por_quem: { pessoa: 0, juntos: 0, agente: 0, sem_registro: 0 } }
+        var combinado = { com_data: 0, antes: 0, no_dia: 0, depois: 0, sem_data: 0, remarcados: 0 }
+        var porque = { construir: 0, sustentar: 0, livres: 0 }
+        var tempo = { total_minutos: 0, construir: 0, sustentar: 0, livres: 0, sem_tempo: 0 }
+        var porResultado = {}
+        var porResp = {}
+        for (var i = 0; i < done.length; i++) {
+          var a = done[i]
+          var dia = diaLocalDe(a.get('completed_at'), tz)
+          if (!dia || dia < per.de || dia > per.ate) continue
+          var f = fioOf(app, a, purpose, cache)
+          if (!cabe(contextoDe(a, f))) continue
+          entregue.avancos++
+          var n = a.getInt('sequence_number') || 0
+          if (n) {
+            if (entregue.numero_de === null || n < entregue.numero_de) entregue.numero_de = n
+            if (entregue.numero_ate === null || n > entregue.numero_ate) entregue.numero_ate = n
+          }
+          var q = quem[a.id]
+          entregue.por_quem[q === 'pessoa' || q === 'juntos' || q === 'agente' ? q : 'sem_registro']++
+          var primeira = a.getString('first_planned_date') || a.getString('planned_date')
+          var p = ex.pontualidade(dia, primeira)
+          combinado[p]++
+          if (p !== 'sem_data') combinado.com_data++
+          if (primeira && a.getString('planned_date') && a.getString('planned_date') !== primeira) combinado.remarcados++
+          var onde = f.apoio === 'vontade' ? 'construir' : f.apoio === 'responsabilidade' ? 'sustentar' : 'livres'
+          porque[onde]++
+          var min = a.getInt('spent_minutes') || 0
+          if (min) {
+            tempo.total_minutos += min
+            tempo[onde] += min
+          } else tempo.sem_tempo++
+          if (f.resultado) {
+            var pr = porResultado[f.resultado.id] || (porResultado[f.resultado.id] = { avancos: 0, minutos: 0 })
+            pr.avancos++
+            pr.minutos += min
+          }
+          if (f.responsabilidade) {
+            var rr =
+              porResp[f.responsabilidade.id] || (porResp[f.responsabilidade.id] = { avancos: 0, minutos: 0, semanas: {} })
+            rr.avancos++
+            rr.minutos += min
+            rr.semanas[Math.floor(ex.diasEntre(per.de, dia) / 7)] = true
+          }
+        }
+        combinado.percentual = ex.porCento(combinado.antes + combinado.no_dia, combinado.com_data)
+        porque.percentual = ex.porCento(porque.construir + porque.sustentar, entregue.avancos)
+
+        // Resultados: os alcançados no período e os que seguem em aberto.
+        var alcancados = []
+        var emAberto = []
+        var comPrazoNoPeriodo = 0
+        var meus = todos(app, 'projects', "user_id = {:u} && (status = 'concluido' || status = 'ativo')", { u: u })
+        for (var c = 0; c < meus.length; c++) {
+          var r = meus[c]
+          if (!cabe(r.getString('context') || 'vida')) continue
+          var prazo = r.getString('deadline')
+          var noPeriodo = !!prazo && prazo >= per.de && prazo <= per.ate
+          var base = {
+            id: r.id,
+            numero: r.getInt('sequence_number') || null,
+            titulo: r.getString('title'),
+            prazo: prazo,
+            como_sei: r.getString('completion_condition'),
+            avancos_no_periodo: porResultado[r.id] ? porResultado[r.id].avancos : 0,
+            minutos_no_periodo: porResultado[r.id] ? porResultado[r.id].minutos : 0,
+          }
+          if (r.getString('status') === 'concluido') {
+            var quandoFoi = diaLocalDe(r.get('achieved_at'), tz)
+            if (!quandoFoi || quandoFoi < per.de || quandoFoi > per.ate) continue
+            if (noPeriodo) comPrazoNoPeriodo++
+            var feitosNele = todos(app, 'actions', "project_id = {:p} && status = 'feita'", { p: r.id })
+            var minutosNele = 0
+            for (var k = 0; k < feitosNele.length; k++) minutosNele += feitosNele[k].getInt('spent_minutes') || 0
+            base.alcancado_em = quandoFoi
+            base.folga_dias = prazo ? ex.diasEntre(quandoFoi, prazo) : null
+            base.avancos_ao_todo = feitosNele.length
+            base.minutos_ao_todo = minutosNele
+            alcancados.push(base)
+          } else {
+            // Só entra o que já existia no período.
+            var nasceu = diaLocalDe(r.get('created'), tz)
+            if (nasceu && nasceu > per.ate) continue
+            if (noPeriodo) comPrazoNoPeriodo++
+            var corte = per.ate < hoje ? per.ate : hoje
+            base.venceu_no_periodo = !!prazo && prazo <= corte
+            base.dias_para_o_prazo = prazo ? ex.diasEntre(hoje, prazo) : null
+            emAberto.push(base)
+          }
+        }
+        alcancados.sort(function (x, y) {
+          return x.alcancado_em < y.alcancado_em ? -1 : 1
+        })
+        emAberto.sort(function (x, y) {
+          return (x.prazo || '9999') < (y.prazo || '9999') ? -1 : 1
+        })
+
+        var responsabilidades = todos(app, 'responsibilities', "user_id = {:u} && status = 'ativa'", { u: u })
+          .filter(function (r) {
+            return cabe(r.getString('context') || 'vida')
+          })
+          .map(function (r) {
+            var d = porResp[r.id] || { avancos: 0, minutos: 0, semanas: {} }
+            var cuidadas = Object.keys(d.semanas).length
+            return {
+              id: r.id,
+              titulo: r.getString('title'),
+              avancos: d.avancos,
+              minutos: d.minutos,
+              semanas_cuidadas: cuidadas,
+              semanas: semanas,
+              em_dia: ex.cuidadaNoPeriodo(cuidadas, semanas),
+            }
+          })
+          .sort(function (x, y) {
+            return y.semanas_cuidadas - x.semanas_cuidadas
+          })
+
+        var guardado = resumoDoExtrato(app, u, per, recorte)
+        return {
+          pessoa: nomeDe(app, u),
+          periodo: per,
+          contexto: recorte,
+          hoje: hoje,
+          em_curso: per.ate >= hoje,
+          entregue: entregue,
+          no_combinado: combinado,
+          com_porque: porque,
+          tempo: tempo,
+          resultados: {
+            alcancados: alcancados,
+            em_aberto: emAberto,
+            com_prazo_no_periodo: comPrazoNoPeriodo,
+          },
+          responsabilidades: responsabilidades,
+          responsabilidades_em_dia: responsabilidades.filter(function (r) {
+            return r.em_dia
+          }).length,
+          resumo: guardado
+            ? {
+                texto: guardado.getString('text'),
+                autor: guardado.getString('author'),
+                agente: guardado.getString('agent_name') || null,
+                conferido: guardado.getBool('checked'),
+                atualizado_em: String(guardado.get('updated')).slice(0, 10),
+              }
+            : null,
+          endereco: '/extrato?p=' + per.tipo + '&ref=' + per.de + (recorte === 'todos' ? '' : '&c=' + recorte),
         }
       },
     },
@@ -4851,6 +5087,62 @@ function pegadaRota(e) {
     },
   }
 
+  // ---------------------------------------------------------------- extrato
+  // O resumo do período não é dado do método: não entra no Histórico. Escrito
+  // pelo agente, fica "a conferir" até a pessoa conferir no app.
+  OPS.escrever_resumo_do_extrato = {
+    scope: 'capturar',
+    write: true,
+    title: 'Escrever o resumo do Extrato',
+    description:
+      'Guarda o resumo de um Extrato de execução: até três linhas, em primeira pessoa, que dizem o que o período entregou, o que saiu antes ou depois do prazo e o que não andou. Escreva só a partir de ver_extrato, sem número que não esteja lá e sem esconder o que ficou em aberto. Escrito por agente, aparece como "a conferir" até a pessoa conferir no app. Texto vazio apaga o resumo.',
+    schema: {
+      type: 'object',
+      required: ['texto'],
+      properties: Object.assign({}, S_PERIODO_DO_EXTRATO, {
+        texto: { type: 'string', maxLength: 1200, description: 'o resumo, em até três linhas; vazio apaga' },
+      }),
+    },
+    run: function (ctx, input) {
+      var lido = lerPeriodoDoExtrato(ctx.app, ctx.userId, input)
+      var texto = str(input.texto).slice(0, 1200)
+      var doAgente = !!(ctx.actor && ctx.actor.type === 'agente')
+      var r = resumoDoExtrato(ctx.app, ctx.userId, lido.periodo, lido.recorte)
+      if (!texto) {
+        if (r) ctx.app.delete(r)
+        return { resumo: 'Apagou o resumo do Extrato de ' + lido.periodo.nome, apagado: !!r }
+      }
+      var mudou = !r || r.getString('text') !== texto
+      if (!r) {
+        r = new Record(ctx.app.findCollectionByNameOrId('extratos'))
+        r.set('user_id', ctx.userId)
+        r.set('period_from', lido.periodo.de)
+        r.set('period_to', lido.periodo.ate)
+        r.set('scope', lido.recorte)
+        r.set('author', doAgente ? 'agente' : 'pessoa')
+      }
+      if (doAgente) {
+        // O agente reescreve: volta a pedir a conferência da pessoa.
+        r.set('author', 'agente')
+        r.set('agent_name', ctx.actor.agent ? ctx.actor.agent.getString('name') : '')
+        if (mudou) r.set('checked', false)
+      } else {
+        // A pessoa salvou: está conferido. Se o texto é dela, a autoria também.
+        if (mudou && r.getString('author') !== 'agente') r.set('author', 'pessoa')
+        r.set('checked', true)
+      }
+      r.set('text', texto)
+      ctx.app.save(r)
+      return {
+        resumo: (doAgente ? 'Escreveu' : 'Conferiu') + ' o resumo do Extrato de ' + lido.periodo.nome,
+        conferido: r.getBool('checked'),
+        endereco:
+          '/extrato?p=' + lido.periodo.tipo + '&ref=' + lido.periodo.de + (lido.recorte === 'todos' ? '' : '&c=' + lido.recorte),
+        lembrete: doAgente ? 'Diga à pessoa que o resumo espera a conferência dela no Extrato, no app.' : '',
+      }
+    },
+  }
+
   OPS.listar_insights = {
     scope: 'ler',
     title: 'Ver os insights de melhoria',
@@ -5362,6 +5654,7 @@ function pegadaRota(e) {
     'HOJE: Hoje é o que tem quando = hoje. Existe um único avanço principal por dia e poucos avanços para hoje. O principal vale só no dia: de manhã, leia ver_fio_de_hoje e ajude a escolher de novo, oferecendo primeiro o próximo passo de cada Resultado ativo (candidatos_a_principal em ver_roteiro manha). O que ficou de dias anteriores vem em ficaram_de_antes: para cada um, hoje, outro dia, Esperando ou sem data. No fim do dia, pergunte o que avançou e conclua o que foi feito.',
     'SEMANA: use ver_resumo_semana para a revisão. Números só aparecem na revisão, não no dia a dia.',
     'EXECUÇÃO: quando a pessoa quiser ver o que entregou, se está no combinado ou o que ficou para trás, use ver_execucao. Diga poucos números e aponte o Painel, na Revisão do app, para ela ver o resto.',
+    'EXTRATO: para prestar contas de um mês, trimestre ou ano, use ver_extrato. O resumo que você escrever (escrever_resumo_do_extrato) só conta depois que a pessoa confere no app. Nunca arredonde para cima nem omita o que não andou.',
     'CONFIRMAÇÃO: excluir, compartilhar um resultado, tirar alguém, sair de um resultado e passar um avanço nunca acontecem na primeira chamada. A resposta vem com pendente=true e uma proposta. Mostre à pessoa o resumo e pergunte se confirma. Excluir de vez da Lixeira só ela faz, no app.',
     'ORIGEM: em toda escrita, diga _origem (pessoa_disse quando ela pediu; agente_deduziu quando a ideia foi sua; importado quando veio de outro app) e _motivo em uma linha. Ao concluir um avanço, diga também _executado_por (pessoa, agente ou juntos). Isso fica no Histórico e mostra à pessoa o que a dupla fez.',
     'FONTE: só vale como fato o que a pessoa disse nesta conversa ou o que o Pegada devolve agora. Nota sua, memória de outra conversa, resumo ou relato de terceiros sem a mensagem original é pista, não fato. Antes de registrar, mudar ou avisar alguém por causa de uma pista assim, confirme com a pessoa em uma pergunta ("você comentou que X: ainda vale?"). Se agiu sobre algo que não era verdade, diga, desfaça com desfazer e anote com registrar_insight.',
@@ -5996,6 +6289,10 @@ function pegadaRota(e) {
     {
       a_pessoa_diz: 'O que eu entreguei? Estou em dia? O que estou esquecendo?',
       voce: 'ver_execucao (padrão 30 dias). Responda com até três números e o que pede atenção primeiro; o Painel completo fica na Revisão do app.',
+    },
+    {
+      a_pessoa_diz: 'Quero mostrar o que fiz no mês / fechar o trimestre / preciso prestar contas ao meu chefe',
+      voce: 'ver_extrato com o período (e contexto trabalho, se é para o chefe). Proponha um resumo de até três linhas, sem esconder o que ficou em aberto; com o sim dela, escrever_resumo_do_extrato. Passe o endereço do Extrato: ela confere o resumo e imprime ou salva em PDF no app.',
     },
     { a_pessoa_diz: 'O que é uma estratégia? / qual a diferença entre...', voce: 'explicar.' },
     { a_pessoa_diz: 'Apaga X', voce: 'excluir. Fica pendente: mostre o resumo, espere o sim, depois decidir_proposta.' },

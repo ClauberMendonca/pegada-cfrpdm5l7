@@ -72,3 +72,76 @@ export function semanaDaFaixa(dia: string, hoje: string): number {
 export function porCento(parte: number, total: number): number {
   return total > 0 ? Math.round((parte * 100) / total) : 0
 }
+
+// ------------------------------------------------------------------ extrato
+
+export type TipoDePeriodo = 'mes' | 'trimestre' | 'ano'
+
+export interface PeriodoDoExtrato {
+  tipo: TipoDePeriodo
+  de: string
+  ate: string
+  /** "dezembro de 2026", "4º trimestre de 2026", "2026" */
+  nome: string
+  /** um dia dentro do período anterior e do seguinte, para navegar */
+  anterior: string
+  proximo: string
+}
+
+const MESES_POR_EXTENSO = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+]
+
+function iso(ano: number, mes: number, dia: number): string {
+  return new Date(Date.UTC(ano, mes, dia)).toISOString().slice(0, 10)
+}
+
+/** O mês, trimestre ou ano civil que contém o dia de referência. */
+export function periodoDoExtrato(tipo: string, referencia: string): PeriodoDoExtrato {
+  const t: TipoDePeriodo = tipo === 'trimestre' || tipo === 'ano' ? tipo : 'mes'
+  const p = referencia.slice(0, 10).split('-').map(Number)
+  const ano = p[0]
+  const mes = p[1] - 1
+  const inicio = t === 'ano' ? 0 : t === 'trimestre' ? mes - (mes % 3) : mes
+  const meses = t === 'ano' ? 12 : t === 'trimestre' ? 3 : 1
+  const nome =
+    t === 'ano'
+      ? String(ano)
+      : t === 'trimestre'
+        ? Math.floor(mes / 3) + 1 + 'º trimestre de ' + ano
+        : MESES_POR_EXTENSO[mes] + ' de ' + ano
+  return {
+    tipo: t,
+    de: iso(ano, inicio, 1),
+    ate: iso(ano, inicio + meses, 0),
+    nome: nome,
+    anterior: iso(ano, inicio - meses, 1),
+    proximo: iso(ano, inicio + meses, 1),
+  }
+}
+
+/**
+ * Semanas do período que já passaram (contadas de 7 em 7 dias a partir do
+ * primeiro dia). Um período que ainda não começou tem 0.
+ */
+export function semanasCorridas(de: string, ate: string, hoje: string): number {
+  const fim = hoje < ate ? hoje : ate
+  const d = diasEntre(de, fim)
+  return d < 0 ? 0 : Math.floor(d / 7) + 1
+}
+
+/** No Extrato, uma Responsabilidade está em dia se foi cuidada em pelo menos metade das semanas. */
+export function cuidadaNoPeriodo(semanasComCuidado: number, semanas: number): boolean {
+  return semanas > 0 && semanasComCuidado * 2 >= semanas
+}

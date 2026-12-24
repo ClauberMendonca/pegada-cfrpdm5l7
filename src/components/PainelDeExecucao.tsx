@@ -548,6 +548,13 @@ export function PainelDeExecucao() {
           <p className={rotulo}>Painel</p>
           <h3 className="font-display text-xl font-semibold text-foreground">Sua execução</h3>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <Link
+          to="/extrato"
+          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3.5 text-[13px] text-foreground hover:bg-muted"
+        >
+          Extrato para compartilhar
+        </Link>
         <div className="flex overflow-hidden rounded-lg border border-border" role="group" aria-label="Período">
           {PERIODOS.map((o) => (
             <button
@@ -563,6 +570,7 @@ export function PainelDeExecucao() {
               {o.nome}
             </button>
           ))}
+        </div>
         </div>
       </div>
 

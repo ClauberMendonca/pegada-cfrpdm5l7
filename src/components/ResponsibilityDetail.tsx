@@ -29,6 +29,8 @@ import { Responsibility, Project, ActionItem } from '@/types/execution'
 import { responsibilityService } from '@/services/responsibilityService'
 import { loadResponsibilityHierarchy, ResponsibilityHierarchy } from '@/lib/responsibilityHierarchy'
 import { currentOwnerSnapshot, isSameOwner } from '@/lib/ownerScope'
+import { usePegadaMudou } from '@/lib/pegada/useMudou'
+import { ToquesDoAvanco } from '@/components/ToquesDoAvanco'
 
 export interface ResponsibilityDetailProps {
   /** Responsabilidade já resolvida pela página (leitura autenticada). */
@@ -63,10 +65,10 @@ export const ResponsibilityDetail: React.FC<ResponsibilityDetailProps> = ({
   const archived = responsibility.status === 'arquivada'
 
   /** Hierarquia: invalida a geração anterior INTEIRA ao mudar alvo/usuário. */
-  const loadHierarchy = useCallback(async (respId: string) => {
+  const loadHierarchy = useCallback(async (respId: string, emSilencio = false) => {
     const ownerId = currentOwnerSnapshot().ownerId
     if (!ownerId) return
-    setHierarchyLoading(true)
+    if (!emSilencio) setHierarchyLoading(true)
     setHierarchyError(null)
     try {
       const result = await loadResponsibilityHierarchy(ownerId, respId)
@@ -85,6 +87,8 @@ export const ResponsibilityDetail: React.FC<ResponsibilityDetailProps> = ({
   useEffect(() => {
     loadHierarchy(responsibility.id)
   }, [loadHierarchy, responsibility.id, user?.id])
+  // Um toque rápido numa linha muda o avanço: a lista se atualiza sem piscar.
+  usePegadaMudou(() => loadHierarchy(responsibility.id, true))
 
   /** Arquivar/Reativar: grava status SOMENTE no confirmar (proteção busy). */
   const changeStatus = useCallback(
@@ -283,9 +287,19 @@ const LinkedProjectBlock: React.FC<{ project: Project; actions: ActionItem[] }> 
 
 /** Um avanço, com link para a ficha dele. */
 const LinkedActionRow: React.FC<{ action: ActionItem }> = ({ action }) => (
+  <ToquesDoAvanco
+    avanco={{
+      id: action.id,
+      titulo: action.title,
+      quando: action.planned_date,
+      repete: Boolean(action.recurrence_series_id),
+      esperando: action.status === 'aguardando',
+    }}
+    semToques={action.status === 'feita' || action.status === 'cancelada'}
+  >
   <Link
     to={fichaDoAvanco(action.id)}
-    className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl px-2 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   >
     <span
       className={cn(
@@ -297,6 +311,7 @@ const LinkedActionRow: React.FC<{ action: ActionItem }> = ({ action }) => (
     </span>
     <StatusHint status={action.status} />
   </Link>
+  </ToquesDoAvanco>
 )
 
 /** Estado legível sempre (feito/cancelado/arquivados sem apagar texto). */

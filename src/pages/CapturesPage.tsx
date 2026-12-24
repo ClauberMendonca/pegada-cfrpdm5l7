@@ -20,7 +20,9 @@ import { collectTargetIds, emptyTargetMaps, fetchTargetMaps, TargetMaps } from '
 import { currentOwnerSnapshot, isSameOwner } from '@/lib/ownerScope'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { TriagemEmLote } from '@/components/caixa/TriagemEmLote'
-import { partesDaCaptura, primeiraLinha } from '@/lib/origemDaCaptura'
+import { lerOrigem, partesDaCaptura, primeiraLinha } from '@/lib/origemDaCaptura'
+import { avisarComDesfazer, emLotes } from '@/components/caixa/lotes'
+import { notificarMudanca } from '@/services/actionService'
 
 // A partir de quantas capturas pendentes a Caixa oferece a triagem em lote.
 const MINIMO_PARA_LOTE = 6
@@ -38,6 +40,7 @@ export const CapturesPage: React.FC = () => {
   const [emLote, setEmLote] = useState(false)
   const [filterStatus, setFilterStatus] = useState<CaptureStatus | 'todas'>('todas')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [descartandoLista, setDescartandoLista] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   // BLOCO 8B — rascunho local opcional (off por padrão, por dono, sem envio).
@@ -288,6 +291,32 @@ export const CapturesPage: React.FC = () => {
   const decididas = captures.filter(
     (c) => emAndamento(c) && (filterStatus === 'todas' || c.status === filterStatus),
   )
+  // As pendentes que vieram da mesma lista da captura da vez (a mesma origem
+  // entre colchetes). Com duas ou mais, a Caixa oferece descartar a lista toda.
+  const daMesmaLista =
+    atual && atualLida?.origem
+      ? pendentes.filter((c) => lerOrigem(c.raw_text).origem === atualLida.origem)
+      : []
+  const descartarALista = async () => {
+    if (descartandoLista || daMesmaLista.length < 2) return
+    const n = daMesmaLista.length
+    setDescartandoLista(true)
+    try {
+      // Cada pedaço de até 50 é tudo ou nada; o Desfazer devolve a lista inteira.
+      const lotes = await emLotes(
+        daMesmaLista.map((c) => ({ op: 'descartar_captura', entrada: { captura_id: c.id } })),
+      )
+      setNaVez(null)
+      avisarComDesfazer(`${n} capturas de "${atualLida!.origem}" descartadas.`, lotes, loadCaptures)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Não foi possível descartar a lista.'
+      toast({ variant: 'destructive', title: 'Erro', description: msg })
+    } finally {
+      setDescartandoLista(false)
+      loadCaptures()
+      notificarMudanca()
+    }
+  }
   const triando = emLote && pendentes.length > 0
   const pular = () => {
     if (fila.length > 0) setNaVez(fila[0].id)
@@ -370,6 +399,23 @@ export const CapturesPage: React.FC = () => {
                 </Button>
               )}
             </div>
+            {daMesmaLista.length >= 2 && (
+              <div className="border-t border-border pt-3" data-descartar-a-lista>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={descartandoLista}
+                  onClick={() => void descartarALista()}
+                  className="h-auto min-h-11 w-full justify-start gap-2 whitespace-normal py-2 text-left sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {descartandoLista ? 'Descartando…' : `Descartar as ${daMesmaLista.length} desta lista`}
+                </Button>
+                <p className="mt-1.5 text-[13px] text-muted-foreground">
+                  Todas as que vieram de {atualLida!.origem}. Dá para desfazer.
+                </p>
+              </div>
+            )}
           </div>
           {fila.length > 0 && (
             <div data-fila-da-caixa>

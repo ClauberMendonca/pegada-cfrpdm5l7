@@ -1104,6 +1104,29 @@ async function main() {
   confere('agente padrão não tem decidir_proposta nem excluir', !tools.some((x) => x.name === 'decidir_proposta' || x.name === 'excluir'), tools.map((x) => x.name))
   const manha = await chamar(agToken, 'ver_roteiro', { momento: 'manha' })
   confere('ver_roteiro da manhã traz os passos e o dia', !manha.erro && manha.dados?.resultado?.passos?.length >= 3 && !!manha.dados?.resultado?.dia?.data && manha.dados?.resultado?.comeco?.tem?.resultados === true, manha)
+  // Uma pergunta só, com opções prontas: o que vier em "pergunta" dá para gravar sem adivinhar.
+  const pm = manha.dados?.resultado?.pergunta
+  confere(
+    'roteiro da manhã: no máximo uma pergunta, com opções numeradas e o que gravar em cada uma',
+    !manha.erro &&
+      (pm === null ||
+        (typeof pm?.texto === 'string' &&
+          pm.opcoes.length >= 2 &&
+          pm.opcoes.every((o, i) => o.numero === i + 1 && typeof o.rotulo === 'string' && Array.isArray(o.faca)) &&
+          Array.isArray(pm.outras) &&
+          !pm.outras.includes(pm.sobre))),
+    pm,
+  )
+  if (pm) {
+    const prox = await chamar(agToken, 'ver_roteiro', { momento: 'manha', pular: [pm.sobre].concat(pm.outras) })
+    confere('roteiro da manhã: pulando todos os assuntos, não sobra pergunta', !prox.erro && prox.dados?.resultado?.pergunta === null, prox)
+    const seg = await chamar(agToken, 'ver_roteiro', { momento: 'manha', pular: [pm.sobre] })
+    confere(
+      'roteiro da manhã: "pular" traz a pergunta seguinte',
+      !seg.erro && (pm.outras.length ? seg.dados?.resultado?.pergunta?.sobre === pm.outras[0] : seg.dados?.resultado?.pergunta === null),
+      seg,
+    )
+  }
   const noite = await chamar(agToken, 'ver_roteiro', { momento: 'noite' })
   confere('ver_roteiro da noite traz o que foi feito hoje', !noite.erro && Array.isArray(noite.dados?.resultado?.feitos_hoje), noite)
   const primeiro = await chamar(agToken, 'ver_roteiro', { momento: 'primeiro_uso' })

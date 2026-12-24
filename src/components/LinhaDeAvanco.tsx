@@ -32,6 +32,7 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
       action.follow_up_on &&
       `cobrar em ${action.follow_up_on.slice(8, 10)}/${action.follow_up_on.slice(5, 7)}`,
     repete && !feito && !cancelado && `repete ${ritmoEmPalavras(repete)}`,
+    action.link_suggested && !feito && !cancelado && !com && 'ligação sugerida',
     com && `com ${com}`,
   ]
     .filter(Boolean)

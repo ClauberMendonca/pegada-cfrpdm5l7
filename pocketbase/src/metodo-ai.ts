@@ -82,6 +82,38 @@ export function lerProveniencia(
   }
 }
 
+/** Quem escolheu a ligação (o fio) de um avanço. */
+export const LIGACOES = ['pessoa_disse', 'agente_deduziu'] as const
+
+/** Para o esquema de criar_avanco e ligar_avanco. */
+export const ESQUEMA_LIGACAO = {
+  type: 'string',
+  enum: LIGACOES,
+  description:
+    'quem escolheu a ligação (o fio): pessoa_disse quando ela disse ou confirmou a ligação nesta conversa; agente_deduziu quando você concluiu sozinho. Sem dizer, vale agente_deduziu: a ligação nasce como sugestão e a pessoa confirma ou troca no app. Pedir o avanço não é escolher a ligação.',
+}
+
+/**
+ * A ligação nasce como sugestão? Só quando um agente liga o avanço a algo sem
+ * dizer que a pessoa escolheu essa ligação. Nas telas, quem liga é a pessoa;
+ * avanço livre não tem ligação para confirmar.
+ */
+export function ligacaoSugerida(
+  tipoDoAtor: string,
+  ligacao: unknown,
+  temFio: boolean,
+): ResultadoOuErro<boolean> {
+  const l = texto(ligacao)
+  if (l && (LIGACOES as readonly string[]).indexOf(l) < 0)
+    return {
+      ok: false,
+      codigo: 'LIGACAO_INVALIDA',
+      mensagem: 'ligacao deve ser um de: ' + LIGACOES.join(', ') + '.',
+    }
+  if (!temFio || tipoDoAtor !== 'agente') return { ok: true, valor: false }
+  return { ok: true, valor: l !== 'pessoa_disse' }
+}
+
 /** Data civil real em AAAA-MM-DD. */
 export function ehData(v: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false

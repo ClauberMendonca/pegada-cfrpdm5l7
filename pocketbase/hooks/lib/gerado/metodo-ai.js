@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ESQUEMA_PROVENIENCIA = exports.EXECUTORES = exports.ORIGENS = void 0;
+exports.ESQUEMA_LIGACAO = exports.LIGACOES = exports.ESQUEMA_PROVENIENCIA = exports.EXECUTORES = exports.ORIGENS = void 0;
 exports.lerProveniencia = lerProveniencia;
+exports.ligacaoSugerida = ligacaoSugerida;
 exports.ehData = ehData;
 exports.datasDaEspera = datasDaEspera;
 exports.esperaParaCobrar = esperaParaCobrar;
@@ -65,6 +66,31 @@ function lerProveniencia(entrada, tipoDoAtor) {
             sessao: texto(entrada._sessao).slice(0, MAX_SESSAO),
         },
     };
+}
+/** Quem escolheu a ligação (o fio) de um avanço. */
+exports.LIGACOES = ['pessoa_disse', 'agente_deduziu'];
+/** Para o esquema de criar_avanco e ligar_avanco. */
+exports.ESQUEMA_LIGACAO = {
+    type: 'string',
+    enum: exports.LIGACOES,
+    description: 'quem escolheu a ligação (o fio): pessoa_disse quando ela disse ou confirmou a ligação nesta conversa; agente_deduziu quando você concluiu sozinho. Sem dizer, vale agente_deduziu: a ligação nasce como sugestão e a pessoa confirma ou troca no app. Pedir o avanço não é escolher a ligação.',
+};
+/**
+ * A ligação nasce como sugestão? Só quando um agente liga o avanço a algo sem
+ * dizer que a pessoa escolheu essa ligação. Nas telas, quem liga é a pessoa;
+ * avanço livre não tem ligação para confirmar.
+ */
+function ligacaoSugerida(tipoDoAtor, ligacao, temFio) {
+    const l = texto(ligacao);
+    if (l && exports.LIGACOES.indexOf(l) < 0)
+        return {
+            ok: false,
+            codigo: 'LIGACAO_INVALIDA',
+            mensagem: 'ligacao deve ser um de: ' + exports.LIGACOES.join(', ') + '.',
+        };
+    if (!temFio || tipoDoAtor !== 'agente')
+        return { ok: true, valor: false };
+    return { ok: true, valor: l !== 'pessoa_disse' };
 }
 /** Data civil real em AAAA-MM-DD. */
 function ehData(v) {

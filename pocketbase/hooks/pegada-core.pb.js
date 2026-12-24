@@ -685,6 +685,8 @@ function pegadaRota(e) {
     return {
       frase: semFio ? '' : parts.join(', ') + '.',
       sem_fio: semFio,
+      // sugerido = um agente deduziu esta ligação e a pessoa ainda não confirmou
+      sugerido: !semFio && action.getBool('link_suggested') && action.getString('user_id') === viewer,
       resultado: result
         ? { id: result.id, titulo: result.getString('title'), compartilhado: compartilhado(result) }
         : null,
@@ -705,6 +707,7 @@ function pegadaRota(e) {
     var quando = a.getString('planned_date')
     var st = a.getString('status')
     var aberto = st !== 'feita' && st !== 'cancelada'
+    var fio = fioOf(app, a, purpose, cache, viewer)
     return {
       responsavel_id: a.getString('user_id'),
       passado_por: passou ? pessoaView(app, passou) : null,
@@ -726,7 +729,9 @@ function pegadaRota(e) {
       cobrar_em: a.getString('follow_up_on'),
       rastro: a.getString('trail'),
       levou_minutos: a.getInt('spent_minutes') || 0,
-      fio: fioOf(app, a, purpose, cache, viewer),
+      fio: fio,
+      // A ligação foi deduzida por um agente e a pessoa ainda não confirmou.
+      ligacao_sugerida: fio.sugerido,
       repete: repeticaoView(app, a),
     }
   }
@@ -901,6 +906,8 @@ function pegadaRota(e) {
       strategy_id: strategyId || undefined,
       responsibility_id: a.getString('responsibility_id') || undefined,
       wish_id: a.getString('wish_id') || undefined,
+      // a vez seguinte herda a ligação e, com ela, se ainda é sugestão
+      link_suggested: a.getBool('link_suggested') || undefined,
       description: a.getString('description') || undefined,
       waiting_for: a.getString('waiting_for') || undefined,
       planned_date: data,
@@ -1208,6 +1215,17 @@ function pegadaRota(e) {
       throw rule('DATA_INVALIDA', 'Prazo deve estar no formato AAAA-MM-DD e ser uma data real.')
   }
 
+  // O fio é escolha da pessoa. Quando um agente liga um avanço sem dizer que
+  // ela escolheu a ligação, a ligação nasce como sugestão.
+  var DICA_LIGACAO_SUGERIDA =
+    'A ligação entrou como sugestão sua. Diga à pessoa, em uma linha, a que você ligou; ela confirma ou troca com um toque no app (Hoje ou a ficha do avanço). Se ela confirmar aqui na conversa, use confirmar_ligacao.'
+  function ligacaoSugerida(ctx, input, links) {
+    var temFio = !!(links.project_id || links.responsibility_id || links.wish_id)
+    var r = ai.ligacaoSugerida(ctx.actor ? ctx.actor.type : 'pessoa', input.ligacao, temFio)
+    if (!r.ok) throw rule(r.codigo, r.mensagem)
+    return r.valor
+  }
+
   // Uma rodada tem no máximo MAX_ROUND avanços abertos por resultado. O limite
   // segura o agente quando a ideia é dele; o que a pessoa pediu sempre entra.
   var MAX_ROUND = 5
@@ -1338,7 +1356,7 @@ function pegadaRota(e) {
       write: false,
       title: 'Ver o fio de hoje',
       description:
-        'Mostra o dia: o avanço principal, os compromissos de hoje, os avanços com quando = hoje (para_hoje), o que ficou de dias anteriores sem concluir (ficaram_de_antes) e, em cobrar_hoje, o que está em Esperando e chegou o dia de cobrar. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
+        'Mostra o dia: o avanço principal, os compromissos de hoje, os avanços com quando = hoje (para_hoje), o que ficou de dias anteriores sem concluir (ficaram_de_antes) e, em cobrar_hoje, o que está em Esperando e chegou o dia de cobrar. Em ligacoes_a_confirmar vêm os avanços abertos cuja ligação um agente deduziu e a pessoa ainda não confirmou. Cada avanço vem com a frase do porquê (o fio). Use antes de propor o plano do dia.',
       schema: { type: 'object', properties: {} },
       run: function (ctx) {
         var app = ctx.app
@@ -1381,6 +1399,20 @@ function pegadaRota(e) {
           { u: ctx.userId, d: today },
         )
         for (var c = 0; c < aCobrar.length; c++) out.cobrar_hoje.push(actionView(app, aCobrar[c], purpose, cache))
+        // Ligações que um agente deduziu e a pessoa ainda não confirmou.
+        var aConfirmar = app.findRecordsByFilter(
+          'actions',
+          "user_id = {:u} && status != 'feita' && status != 'cancelada' && link_suggested = true",
+          '-created',
+          20,
+          0,
+          { u: ctx.userId },
+        )
+        out.ligacoes_a_confirmar = []
+        for (var lg = 0; lg < aConfirmar.length; lg++) {
+          var vl = actionView(app, aConfirmar[lg], purpose, cache)
+          if (vl.ligacao_sugerida) out.ligacoes_a_confirmar.push(vl)
+        }
         out.capturas_pendentes = app.findRecordsByFilter(
           'captures',
           "user_id = {:u} && status = 'pendente'",
@@ -2432,6 +2464,7 @@ function pegadaRota(e) {
             description: 'padrão: abertos',
           },
           sem_fio: { type: 'boolean' },
+          ligacao_sugerida: { type: 'boolean', description: 'só os avanços cuja ligação um agente deduziu e a pessoa ainda não confirmou' },
           so_meus: { type: 'boolean', description: 'em resultado compartilhado, só os avanços comigo' },
           limite: { type: 'integer', minimum: 1, maximum: 200 },
         },
@@ -2475,6 +2508,7 @@ function pegadaRota(e) {
           f.push(resolveKind(input.tipo, '') === 'compromisso' ? "kind = 'compromisso'" : "kind != 'compromisso'")
         }
         if (input.sem_fio === true) f.push("project_id = '' && responsibility_id = '' && wish_id = ''")
+        if (input.ligacao_sugerida === true) f.push('link_suggested = true')
         var list = ctx.app.findRecordsByFilter(
           'actions',
           f.join(' && '),
@@ -2717,7 +2751,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Criar avanço',
       description:
-        'Cria um avanço. Tipo: acao (padrão) ou compromisso (tem dia e hora marcados com alguém). Ligue-o a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. O avanço tem uma data só: quando (o dia em que a pessoa pretende fazer), com hora opcional. Sem quando ele fica guardado para Depois. Para nascer em Esperando, informe aguardando (de quem ou do quê) e, se souber, cobrar_em.',
+        'Cria um avanço. Tipo: acao (padrão) ou compromisso (tem dia e hora marcados com alguém). Ligue-o a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade, para que ele carregue o porquê. Sem ligação ele fica livre. Diga em ligacao quem escolheu a ligação: se foi você quem deduziu, ela nasce como sugestão e a pessoa confirma ou troca no app. O avanço tem uma data só: quando (o dia em que a pessoa pretende fazer), com hora opcional. Sem quando ele fica guardado para Depois. Para nascer em Esperando, informe aguardando (de quem ou do quê) e, se souber, cobrar_em.',
       schema: {
         type: 'object',
         required: ['titulo'],
@@ -2734,6 +2768,7 @@ function pegadaRota(e) {
             type: 'string',
             description: 'só para avanço sem resultado: a Vontade que ele ajuda a construir',
           },
+          ligacao: ai.ESQUEMA_LIGACAO,
           contexto: S_CTX,
           nota: { type: 'string', maxLength: 5000, description: 'o que é preciso saber antes de agir' },
           quando: { type: 'string', description: 'o dia de fazer: AAAA-MM-DD' },
@@ -2753,6 +2788,7 @@ function pegadaRota(e) {
         if (!title) throw rule('TITULO_OBRIGATORIO', 'O avanço precisa de um título.')
         var kind = resolveKind(input.tipo, '')
         var links = resolveLinks(ctx, input, null)
+        var sugerida = ligacaoSugerida(ctx, input, links)
         rodadaCheia(ctx, links.project_id, input, 1)
         var paraOutro = str(input.responsavel_id) && str(input.responsavel_id) !== ctx.userId ? str(input.responsavel_id) : ''
         if (paraOutro) {
@@ -2798,6 +2834,7 @@ function pegadaRota(e) {
           strategy_id: links.strategy_id,
           responsibility_id: links.responsibility_id,
           wish_id: links.wish_id || undefined,
+          link_suggested: sugerida || undefined,
           description: str(input.nota) || str(input.descricao) || undefined,
           planned_date: plannedDate || undefined,
           planned_time: plannedDate ? q.hora || undefined : undefined,
@@ -2828,6 +2865,7 @@ function pegadaRota(e) {
           aviso: fio.sem_fio
             ? 'Avanço livre: ainda sem porquê. Ligue a um resultado quando fizer sentido.'
             : '',
+          dica: sugerida ? DICA_LIGACAO_SUGERIDA : undefined,
         }
       },
     },
@@ -2917,7 +2955,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Ligar avanço (dar o fio)',
       description:
-        "Liga um avanço a uma estratégia, a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade. Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela.",
+        "Liga um avanço a uma estratégia, a um resultado ou, sem resultado, a uma responsabilidade (rotina de sustentação) ou a uma vontade. Envie '' para desligar. Ligar a uma estratégia já liga ao resultado dela. Diga em ligacao quem escolheu: se foi você quem deduziu, a ligação fica como sugestão até a pessoa confirmar ou trocar.",
       schema: {
         type: 'object',
         required: ['avanco_id'],
@@ -2927,6 +2965,7 @@ function pegadaRota(e) {
           estrategia_id: S_ID,
           responsabilidade_id: S_ID,
           vontade_id: { type: 'string', description: 'só para avanço sem resultado: a Vontade que ele ajuda a construir' },
+          ligacao: ai.ESQUEMA_LIGACAO,
         },
       },
       run: function (ctx, input) {
@@ -2939,6 +2978,9 @@ function pegadaRota(e) {
         )
           input.estrategia_id = ''
         var links = resolveLinks(ctx, input, a)
+        // Nas telas, ligar é a pessoa escolhendo: a sugestão acaba. Pelo
+        // agente, a ligação que ele deduziu fica como sugestão.
+        var sugerida = ligacaoSugerida(ctx, input, links)
         ctx.update(a, {
           delegated_by: links.project_id !== a.getString('project_id') ? '' : undefined,
           project_id: links.project_id,
@@ -2946,12 +2988,32 @@ function pegadaRota(e) {
           responsibility_id: links.responsibility_id,
           wish_id: links.wish_id,
           context: links.context,
+          link_suggested: sugerida,
         })
         var fio = fioOf(ctx.app, a, purposeOf(ctx.app, ctx.userId))
         return {
           resumo: 'Ligou o avanço ' + label(a) + (fio.sem_fio ? ' (agora livre)' : ''),
           avanco_id: a.id,
           fio: fio,
+          dica: sugerida ? DICA_LIGACAO_SUGERIDA : undefined,
+        }
+      },
+    },
+
+    confirmar_ligacao: {
+      scope: 'avancos',
+      write: true,
+      title: 'Confirmar a ligação sugerida',
+      description:
+        'Confirma a ligação (o fio) que um agente deduziu para um avanço: ela deixa de ser sugestão. Use só depois de a pessoa dizer, nesta conversa, que a ligação está certa. Se ela quiser outra, use ligar_avanco com ligacao "pessoa_disse".',
+      schema: { type: 'object', required: ['avanco_id'], properties: { avanco_id: S_ID } },
+      run: function (ctx, input) {
+        var a = findOwned(ctx.app, 'actions', str(input.avanco_id), ctx.userId, 'Avanço')
+        ctx.update(a, { link_suggested: false })
+        return {
+          resumo: 'Confirmou a ligação do avanço ' + label(a),
+          avanco_id: a.id,
+          fio: fioOf(ctx.app, a, purposeOf(ctx.app, ctx.userId)),
         }
       },
     },
@@ -5763,7 +5825,7 @@ function pegadaRota(e) {
   var GUIA_METODO = [
     'ELEMENTOS, de cima para baixo: Propósito (uma frase) → Vontades (o que a pessoa quer construir; ninguém cobra se largar) e Responsabilidades (alguém cobra se largar) → Resultados (um estado alcançado e um prazo, mesmo que longo; até 7 em movimento, isto é, ativos e com avanço aberto) → Estratégias (apostas de caminho, testáveis) → Avanços (ação ou compromisso). Para cima é "para quê", para baixo é "como".',
     'AVANÇO ENXUTO: o avanço tem um tipo (acao, ou compromisso quando há dia e hora marcados com alguém), uma data só (quando: o dia em que a pessoa pretende fazer, com hora opcional) e três situações (aberto, esperando, feito). Sem quando, ele fica guardado para Depois. Dois textos: a nota (o que é preciso saber antes de agir) e o que ficou (o rastro, depois de fazer). O prazo é do Resultado, não do avanço.',
-    'O FIO: nenhum avanço fica sem o porquê. Ao registrar algo, diga o fio em uma linha ("Faço X, para alcançar Y"). Se não souber a qual resultado liga, faça UMA pergunta curta ("isso é para alcançar o quê?"). Se a pessoa não souber ou não quiser decidir agora, use capturar: vai para a Caixa e ela decide depois. Avanço solto é legítimo; não insista.',
+    'O FIO: nenhum avanço fica sem o porquê. Ao registrar algo, diga o fio em uma linha ("Faço X, para alcançar Y"). Se não souber a qual resultado liga, faça UMA pergunta curta ("isso é para alcançar o quê?"). Se a pessoa não souber ou não quiser decidir agora, use capturar: vai para a Caixa e ela decide depois. Avanço solto é legítimo; não insista. Quem escolhe o fio é a pessoa: pedir o avanço não é escolher a ligação. Ao criar ou ligar, diga em ligacao se foi ela quem disse (pessoa_disse) ou você quem deduziu (agente_deduziu). A ligação deduzida nasce como sugestão: diga em uma linha a que você ligou, e ela confirma ou troca com um toque no app; se confirmar na conversa, use confirmar_ligacao. ver_fio_de_hoje traz em ligacoes_a_confirmar as que ainda esperam.',
     'ESCOLHAS: Propósito, Vontades, Responsabilidades, Resultados e Estratégias são escolhas da pessoa, mas formular do zero é a parte mais cara. Não espere a frase pronta: escreva você a primeira versão, com as palavras que ela usou, diga de onde tirou e deixe-a aceitar, corrigir ou recusar. Reagir é mais rápido que formular. Nada é gravado sem o sim dela; o que ela aprovou vai com _origem "pessoa_disse".',
     'PARTIR DO QUE EXISTE: antes de perguntar, leia o Mapa (ver_mapa), a Caixa e o que já foi concluído. Ler não pede licença. Quem já tem material não precisa de entrevista: precisa de uma proposta para aprovar.',
     'RODADA: não desdobre um resultado inteiro em avanços. Planeje só até a próxima parada (algo alcançável em uma ou duas semanas): um avanço para começar hoje e no máximo quatro outros. Use ver_rodada antes e criar_rodada depois do sim. A rodada seguinte nasce quando esta estiver no fim (concluir_avanco avisa em "rodada"), na revisão da semana ou quando a pessoa pedir. Resultado com três ou mais avanços abertos não recebe rodada nova.',
@@ -6226,6 +6288,8 @@ function pegadaRota(e) {
           para_hoje: it.para_hoje === true,
           principal: it.principal === true,
           _origem: 'pessoa_disse',
+          // a rodada só é gravada depois do sim da pessoa: a ligação é dela
+          ligacao: 'pessoa_disse',
         }
         if (str(it.nota)) entrada.nota = str(it.nota)
         if (str(it.quando)) entrada.quando = str(it.quando)
@@ -6376,7 +6440,7 @@ function pegadaRota(e) {
       endereco: base || null,
       papel: 'O app é o painel: mostra o que existe, deixa ajustar à mão e guarda o histórico. A execução acontece na conversa com o agente.',
       lugares: [
-        { nome: 'Hoje', endereco: em('/'), para_que: 'Agir. O avanço principal, os compromissos, os poucos avanços com a data de hoje e o que ficou de antes. Mostra também a última coisa que o agente fez, com Desfazer.' },
+        { nome: 'Hoje', endereco: em('/'), para_que: 'Agir. O avanço principal, os compromissos, os poucos avanços com a data de hoje e o que ficou de antes. Mostra também a última coisa que o agente fez, com Desfazer, e as ligações que o agente sugeriu, para a pessoa confirmar ou trocar com um toque.' },
         { nome: 'Mapa', endereco: em('/mapa'), para_que: 'Ver o todo. A escada inteira, do Propósito aos avanços, em três ramos: Vontades, Responsabilidades e Livres. "Depois" guarda resultados sem prazo; "Encerrados" fica no fim.' },
         { nome: 'Caixa', endereco: em('/caixa'), para_que: 'Decidir o que entrou: capturas e pedidos do agente que esperam a confirmação da pessoa.' },
         { nome: 'Revisão', endereco: em('/revisao'), para_que: 'Ajustar o rumo: semanal, trimestral e anual. É onde os números aparecem.' },

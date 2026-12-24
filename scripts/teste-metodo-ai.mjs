@@ -282,3 +282,13 @@ test('manhã: dia cheio pergunta o que sai; ponto de atenção já visto no dia 
   const outro = mn.perguntaDaManha({ ...diaVazio(), principal: av('a9', 'P') }, repetido)
   assert.deepEqual(outro.opcoes[0].faca, [{ operacao: 'editar_avanco', entrada: { avanco_id: 'a4', quando: '2026-12-31' } }])
 })
+
+test('ligação: só a dedução do agente nasce como sugestão', () => {
+  assert.deepEqual(ai.ligacaoSugerida('agente', undefined, true), { ok: true, valor: true })
+  assert.equal(ai.ligacaoSugerida('agente', 'agente_deduziu', true).valor, true)
+  assert.equal(ai.ligacaoSugerida('agente', 'pessoa_disse', true).valor, false)
+  // nas telas quem liga é a pessoa; avanço livre não tem o que confirmar
+  assert.equal(ai.ligacaoSugerida('pessoa', undefined, true).valor, false)
+  assert.equal(ai.ligacaoSugerida('agente', undefined, false).valor, false)
+  assert.equal(ai.ligacaoSugerida('agente', 'talvez', true).codigo, 'LIGACAO_INVALIDA')
+})

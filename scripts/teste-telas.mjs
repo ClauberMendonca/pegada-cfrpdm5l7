@@ -44,6 +44,7 @@ const nomes = {
   estudo: T('Estudar planilhas de treino'),
   captura: T('Comprar tênis de corrida'),
   captura2: T('Ideia solta para descartar'),
+  importada: T('Curso de milhas concluído'),
   direto: T('Comprar meias de corrida'),
 }
 
@@ -487,6 +488,35 @@ await passo('atividade e desfazer', async () => {
   await page.waitForTimeout(1500)
   await ir('/caixa')
   confere('Desfazer devolve a captura descartada', await pendenteNaCaixa(nomes.captura2))
+})
+
+// 9a. Captura vinda de outro app: a Caixa mostra o texto limpo, e o resultado
+// nasce em Depois já com o título sem a origem.
+await passo('captura importada vira item limpo', async () => {
+  await ir('/caixa')
+  await capturarNaCaixa(`[Todoist · projeto Objetivo] ${nomes.importada}\nPrioridade Todoist: p4`)
+  await trazerParaAVez(nomes.importada)
+  const titulo = (await daVez().locator('[data-titulo-da-captura]').innerText()).trim()
+  confere('a captura da vez mostra o título sem a origem entre colchetes', titulo === nomes.importada, titulo)
+  confere('a origem aparece em uma linha à parte', (await daVez().locator('[data-origem-da-captura]').innerText()).includes('Todoist · projeto Objetivo'))
+  confere('o resto do texto aparece embaixo do título', (await daVez().locator('[data-resto-da-captura]').innerText()).includes('Prioridade Todoist: p4'))
+  await foto('captura-importada')
+  await botao('Decidir', daVez()).click()
+  await item('Resultado, para Depois').click()
+  await page.waitForTimeout(1500)
+  await ir('/mapa')
+  for (const b of await arvore().getByRole('button', { name: /^Depois · / }).all())
+    if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click()
+  await page.waitForTimeout(400)
+  const mapa = await texto('[data-mapa]')
+  confere('o resultado nasce no Mapa com o título limpo', mapa.includes(nomes.importada) && !mapa.includes('[Todoist'), mapa.slice(0, 300))
+  await noDoMapa('resultado', nomes.importada).getByRole('link').first().click()
+  await ficha().waitFor()
+  await page.waitForTimeout(800)
+  const fichaTexto = await texto('[data-ficha]')
+  confere('o resultado vai direto para Depois', /depois/i.test(fichaTexto), fichaTexto.slice(0, 300))
+  confere('a origem e o resto ficam na nota do resultado', fichaTexto.includes('Veio de: Todoist · projeto Objetivo') && fichaTexto.includes('Prioridade Todoist: p4'), fichaTexto.slice(0, 600))
+  await foto('resultado-da-captura')
 })
 
 // 10. Concluir avanços: a Ação direto, o Estudo deixando rastro

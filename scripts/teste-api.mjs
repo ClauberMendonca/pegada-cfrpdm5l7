@@ -618,6 +618,44 @@ async function main() {
   const listCap = await op('listar_capturas', { status: 'todas' })
   confere('listar capturas', listCap.status === 200, listCap)
 
+  // --- Captura importada vira item limpo ---
+  const capImp = await op('capturar', { texto: '[Todoist · projeto Ação] Renovar o seguro do carro\nPrioridade Todoist: p2' })
+  const procImp = await op('processar_captura', { captura_id: acharId(capImp.json?.resultado), destino: 'avanco', dados: { tipo: 'acao' } })
+  const avImp = await op('ver_avanco', { avanco_id: procImp.json?.resultado?.avanco_id })
+  const textoAvImp = JSON.stringify(avImp.json)
+  confere(
+    'captura importada: o avanço nasce com o título limpo e a origem na nota',
+    procImp.status === 200 &&
+      textoAvImp.includes('"Renovar o seguro do carro"') &&
+      textoAvImp.includes('Prioridade Todoist: p2\\n\\nVeio de: Todoist · projeto Ação'),
+    { proc: procImp.json, av: avImp.json },
+  )
+  const capRes = await op('capturar', { texto: '[Todoist · projeto Objetivo] Curso de milhas concluído\nDescrição: fazer as 12 aulas' })
+  const procRes = await op('processar_captura', { captura_id: acharId(capRes.json?.resultado), destino: 'resultado', dados: { situacao: 'futuro' } })
+  const resImpId = procRes.json?.resultado?.resultado_id
+  const regRes = await http('GET', '/api/collections/projects/records/' + resImpId, { token: t })
+  const refsRes = await op('listar_referencias', { elemento_tipo: 'resultado', elemento_id: resImpId })
+  confere(
+    'captura importada: o resultado vai direto para Depois, com título limpo e a nota anexa',
+    procRes.status === 200 &&
+      regRes.json?.title === 'Curso de milhas concluído' &&
+      regRes.json?.status === 'futuro' &&
+      JSON.stringify(refsRes.json).includes('Veio de: Todoist · projeto Objetivo'),
+    { proc: procRes.json, reg: regRes.json, refs: refsRes.json },
+  )
+  const desfRes = await http('POST', '/backend/v1/pegada/desfazer/' + procRes.json?.evento_id, { token: t })
+  const pendDepois = await op('listar_capturas', {})
+  const refsDepois = await http('GET', '/api/collections/references/records?filter=' + encodeURIComponent(`element_id = "${resImpId}" && status = "ativa"`), { token: t })
+  confere(
+    'captura importada: desfazer devolve a captura para a Caixa e leva a nota junto',
+    desfRes.status === 200 && JSON.stringify(pendDepois.json).includes('Curso de milhas concluído') && (refsDepois.json?.items || []).length === 0,
+    { desf: desfRes.json, refs: refsDepois.json },
+  )
+  const capTit = await op('capturar', { texto: '[Todoist · projeto Ação] ligar seguradora\nPrioridade Todoist: p4' })
+  const procTit = await op('processar_captura', { captura_id: acharId(capTit.json?.resultado), destino: 'avanco', dados: { titulo: 'Ligar para a seguradora', nota: 'Pedir a segunda via' } })
+  const avTit = JSON.stringify((await op('ver_avanco', { avanco_id: procTit.json?.resultado?.avanco_id })).json)
+  confere('captura importada: título e nota ditos por quem processa valem', avTit.includes('"Ligar para a seguradora"') && avTit.includes('Pedir a segunda via') && !avTit.includes('Veio de'), avTit)
+
   // --- Leituras ---
   const mapa = await op('ver_mapa')
   confere('ver mapa', mapa.status === 200 && JSON.stringify(mapa.json).includes('Saúde da família'), mapa)

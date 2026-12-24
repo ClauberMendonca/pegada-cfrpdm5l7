@@ -292,3 +292,54 @@ test('ligação: só a dedução do agente nasce como sugestão', () => {
   assert.equal(ai.ligacaoSugerida('agente', undefined, false).valor, false)
   assert.equal(ai.ligacaoSugerida('agente', 'talvez', true).codigo, 'LIGACAO_INVALIDA')
 })
+
+// --- Captura limpa (pocketbase/src/captura.ts) ---
+const cp = require('../pocketbase/hooks/lib/gerado/captura.js')
+
+test('captura limpa: tira a origem do título e leva o resto para a nota', () => {
+  const r = cp.limparCaptura('[Todoist · projeto Objetivo] Licença ANVISA [Ricardo]\nDescrição: Tirar o licenciamento.\nPrioridade Todoist: p1')
+  assert.equal(r.origem, 'Todoist · projeto Objetivo')
+  assert.equal(r.titulo, 'Licença ANVISA [Ricardo]')
+  assert.equal(r.nota, 'Descrição: Tirar o licenciamento.\nPrioridade Todoist: p1\n\nVeio de: Todoist · projeto Objetivo')
+})
+
+test('captura limpa: só origem e título deixa na nota de onde veio', () => {
+  const r = cp.limparCaptura('[Lembretes iPhone · lista Pessoal] Curso Pandeiro')
+  assert.equal(r.titulo, 'Curso Pandeiro')
+  assert.equal(r.nota, 'Veio de: Lembretes iPhone · lista Pessoal')
+})
+
+test('captura limpa: o que a pessoa escreveu direto não ganha nota', () => {
+  assert.deepEqual(cp.limparCaptura('Comprar tênis de corrida'), {
+    origem: '',
+    titulo: 'Comprar tênis de corrida',
+    resto: '',
+    nota: '',
+  })
+})
+
+test('captura limpa: várias linhas sem origem viram título e nota', () => {
+  const r = cp.limparCaptura('\nLigar para o contador\n\nPerguntar do imposto\ne do prazo\n')
+  assert.equal(r.titulo, 'Ligar para o contador')
+  assert.equal(r.nota, 'Perguntar do imposto\ne do prazo')
+})
+
+test('captura limpa: caixa de lista e colchete sem texto depois não são origem', () => {
+  assert.equal(cp.limparCaptura('[x] Pagar a conta').titulo, '[x] Pagar a conta')
+  assert.equal(cp.limparCaptura('[Só colchetes]').titulo, '[Só colchetes]')
+  assert.equal(cp.limparCaptura('[Só colchetes]').origem, '')
+})
+
+test('captura limpa: primeira linha longa é cortada no título e fica inteira na nota', () => {
+  const longa = 'a'.repeat(260)
+  const r = cp.limparCaptura('[App · Lista] ' + longa)
+  assert.equal(r.titulo.length, 200)
+  assert.ok(r.titulo.endsWith('…'))
+  assert.ok(r.nota.startsWith(longa))
+})
+
+test('captura limpa: a nota respeita o limite e não perde a origem', () => {
+  const r = cp.limparCaptura('[App · Lista] Título\n' + 'b'.repeat(4000), 3000)
+  assert.ok(r.nota.length <= 3000)
+  assert.ok(r.nota.endsWith('Veio de: App · Lista'))
+})

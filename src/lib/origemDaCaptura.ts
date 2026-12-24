@@ -30,6 +30,30 @@ export function primeiraLinha(raw: string, limite = 200): string {
   return linha.length > limite ? linha.slice(0, limite) : linha
 }
 
+export interface CapturaEmPartes {
+  origem: string
+  /** A primeira linha com texto: o que vira título. */
+  titulo: string
+  /** As outras linhas: o que vai para a nota. */
+  resto: string
+}
+
+/** A captura como ela vai virar item: título limpo, e o resto à parte. */
+export function partesDaCaptura(raw: string): CapturaEmPartes {
+  const { origem, texto } = lerOrigem(raw)
+  const linhas = texto.split('\n')
+  const i = linhas.findIndex((l) => l.trim() !== '')
+  if (i < 0) return { origem, titulo: '', resto: '' }
+  return {
+    origem,
+    titulo: linhas[i].trim(),
+    resto: linhas
+      .slice(i + 1)
+      .join('\n')
+      .trim(),
+  }
+}
+
 export interface GrupoDeCapturas<T> {
   origem: string
   itens: T[]

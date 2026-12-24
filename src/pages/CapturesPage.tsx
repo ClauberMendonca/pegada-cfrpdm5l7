@@ -20,6 +20,7 @@ import { collectTargetIds, emptyTargetMaps, fetchTargetMaps, TargetMaps } from '
 import { currentOwnerSnapshot, isSameOwner } from '@/lib/ownerScope'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
 import { TriagemEmLote } from '@/components/caixa/TriagemEmLote'
+import { partesDaCaptura, primeiraLinha } from '@/lib/origemDaCaptura'
 
 // A partir de quantas capturas pendentes a Caixa oferece a triagem em lote.
 const MINIMO_PARA_LOTE = 6
@@ -57,16 +58,12 @@ export const CapturesPage: React.FC = () => {
   // tecla segurada ou Enter seguido de clique não gravam duas vezes.
   const savingRef = useRef(false)
 
-  // Título de exibição: primeira linha não vazia do raw_text (somente leitura,
-  // sem criar título no banco e sem IA).
+  // Título de exibição: primeira linha não vazia, sem a origem entre colchetes
+  // (somente leitura, sem criar título no banco e sem IA).
   const captureDisplayTitle = useCallback((raw: string): string => {
-    const first = raw
-      .split('\n')
-      .map((line) => line.trim())
-      .find((line) => line !== '')
+    const first = primeiraLinha(raw, 81)
     if (!first) return '(captura vazia)'
-    const clipped = first.length > 80 ? `${first.slice(0, 80)}…` : first
-    return clipped
+    return first.length > 80 ? `${first.slice(0, 80)}…` : first
   }, [])
 
   // BLOCO 6A — data de criação da captura no FUSO DO DONO: o dia é derivado do
@@ -271,6 +268,9 @@ export const CapturesPage: React.FC = () => {
   const pendentes = captures.filter((c) => c.status === 'pendente')
   const atual = pendentes.find((c) => c.id === naVez) ?? pendentes[0] ?? null
   const fila = pendentes.filter((c) => c.id !== atual?.id)
+  // A captura da vez, como ela vai virar item: o título limpo em destaque, a
+  // origem numa linha discreta em cima e o resto embaixo (é o que vai à nota).
+  const atualLida = atual ? partesDaCaptura(atual.raw_text) : null
   // Já decididas: só o que ainda está em andamento. O que virou avanço feito
   // ou cancelado, resultado concluído ou arquivado, e o que foi descartado
   // sai da vista (continua guardado no Mapa, em Encerrados, e no Histórico).
@@ -334,10 +334,24 @@ export const CapturesPage: React.FC = () => {
         <section aria-label="Captura da vez" className="space-y-3" data-captura-da-vez>
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <div>
-              <p className="text-[13px] text-muted-foreground">Capturado em {formatCreatedDay(atual.created)}</p>
-              <p className="mt-1.5 whitespace-pre-wrap break-words text-lg font-medium leading-snug text-foreground">
-                {atual.raw_text}
+              <p className="text-[13px] text-muted-foreground">
+                Capturado em {formatCreatedDay(atual.created)}
+                {atualLida?.origem && <span data-origem-da-captura> · veio de {atualLida.origem}</span>}
               </p>
+              <p
+                className="mt-1.5 whitespace-pre-wrap break-words text-lg font-medium leading-snug text-foreground"
+                data-titulo-da-captura
+              >
+                {atualLida?.titulo || atual.raw_text}
+              </p>
+              {atualLida?.resto && (
+                <p
+                  className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground"
+                  data-resto-da-captura
+                >
+                  {atualLida.resto}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <ProcessCaptureMenu key={atual.id} capture={atual} onDone={loadCaptures} rotulo="Decidir" />

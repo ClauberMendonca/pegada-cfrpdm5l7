@@ -82,8 +82,9 @@ export function ProcessCaptureMenu({ capture, onDone, rotulo = 'Processar' }: Pr
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => processar('resultado', { situacao: 'rascunho' })}>
-          Resultado (rascunho)
+        {/* Direto para Depois: nasce guardado, sem prazo e sem ocupar vaga. */}
+        <DropdownMenuItem onSelect={() => processar('resultado', { situacao: 'futuro' })}>
+          Resultado, para Depois
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Vontade</DropdownMenuSubTrigger>

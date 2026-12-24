@@ -30,7 +30,7 @@
 
 @layer base {
   :root {
-    /* Pegada: tema claro (papel frio). O app abre no escuro: <html class="dark"> em index.html.
+    /* Pegada: tema claro (papel frio). O tema segue o sistema ou a escolha da pessoa: public/tema.js e src/lib/tema.ts.
        Nomes entre parênteses nos comentários do design system: fundo, superficie, tinta, faisca, ion. */
     --background: 80.0 13.0% 95.5%;
     --foreground: 216.0 20.0% 4.9%;

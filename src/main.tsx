@@ -2,6 +2,9 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './main.css'
+import { acompanharTema } from './lib/tema'
+
+acompanharTema()
 
 createRoot(document.getElementById('root')!).render(<App />)
 

@@ -24,6 +24,7 @@ import { EsqueciSenhaPage, NovaSenhaPage, ConfirmarEmailPage } from '@/pages/Sen
 import { PessoasPage } from '@/pages/PessoasPage'
 import { PropositoPage } from '@/pages/PropositoPage'
 import NotFound from '@/pages/NotFound'
+import ExtratoPage from '@/pages/ExtratoPage'
 
 // Endereços antigos continuam valendo: levam ao lugar novo, com o que vinha depois do "?".
 const Redireciona = ({ para }: { para: string }) => {
@@ -92,6 +93,8 @@ const ProtectedRoutes = () => {
             {/* Quem administra convida pessoas e acompanha as contas. */}
             <Route path="/pessoas" element={<PessoasPage />} />
           </Route>
+          {/* O Extrato fica fora da moldura do app: é feito para imprimir e mostrar. */}
+          <Route path="/extrato" element={<ExtratoPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
     </FilterProvider>

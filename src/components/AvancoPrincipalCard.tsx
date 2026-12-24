@@ -57,13 +57,15 @@ const ATALHO =
 const MUTED = { color: 'hsl(var(--muted-foreground))' } as const
 
 interface Props {
+  /** No computador, Hoje tem o painel "O fio de hoje" ao lado: o cartão não repete os degraus de cima. */
+  fioAoLado?: boolean
   /** Conteúdo entre o cartão e os atalhos (a lista "Também hoje"). */
   children?: React.ReactNode
   /** Abre a folha de escolha do dia. */
   onEscolher?: () => void
 }
 
-export function AvancoPrincipalCard({ children, onEscolher }: Props) {
+export function AvancoPrincipalCard({ children, onEscolher, fioAoLado }: Props) {
   const { contextFilter } = useGlobalFilter()
   const [dados, setDados] = useState<FioDeHoje | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -147,15 +149,14 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
 
         {principal ? (
           <>
-            <h2 className="mt-2 text-2xl font-semibold leading-tight">{principal.titulo}</h2>
-            {principal.fio.sem_fio ? (
-              <p className="mt-3 text-sm" style={MUTED}>
-                Avanço livre
-              </p>
-            ) : (
-              <FioEmNotas className="mt-3" notas={notasDoFio(principal.fio)} />
-            )}
-            <div className="mt-5 flex items-center gap-2.5">
+            {/* O fio em pé: o para quê em cima, a ação embaixo, com o nó verde-volt. */}
+            <FioEmNotas
+              className="mt-4"
+              notas={principal.fio.sem_fio ? [] : notasDoFio(principal.fio)}
+              classeDosDegraus={fioAoLado ? 'lg:hidden' : undefined}
+              aqui={{ rotulo: principal.fio.sem_fio ? 'Avanço livre' : 'Faço isto', titulo: principal.titulo }}
+            />
+            <div className="mt-5 flex items-center gap-2">
               <button
                 type="button"
                 disabled={ocupado}
@@ -169,16 +170,16 @@ export function AvancoPrincipalCard({ children, onEscolher }: Props) {
                 )}
                 Concluir
               </button>
+              <button
+                type="button"
+                disabled={ocupado}
+                aria-label="Trocar o avanço principal"
+                onClick={() => executar(() => actionService.unsetNextStep(principal.id))}
+                className="flex h-[52px] shrink-0 items-center justify-center rounded-md border border-input px-5 text-base font-medium text-foreground transition-colors duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+              >
+                Trocar
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={() => executar(() => actionService.unsetNextStep(principal.id))}
-              className="mt-2 min-h-11 text-sm underline underline-offset-4 disabled:opacity-60"
-              style={MUTED}
-            >
-              Trocar o avanço principal
-            </button>
           </>
         ) : (
           <>

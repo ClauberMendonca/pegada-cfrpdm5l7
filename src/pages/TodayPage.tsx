@@ -279,7 +279,7 @@ export const TodayPage: React.FC = () => {
           responsabilidade ou vontade, o resultado e a estratégia.
         </Dica>
 
-        <AvancoPrincipalCard onEscolher={() => setEscolhendo(true)}>
+        <AvancoPrincipalCard fioAoLado onEscolher={() => setEscolhendo(true)}>
           <section aria-label="Também hoje" className="space-y-1">
             <div className="flex items-center justify-between gap-3 px-1 pb-1.5">
               <h2 className="text-[17px] font-semibold text-foreground">Também hoje</h2>

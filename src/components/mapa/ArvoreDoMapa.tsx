@@ -19,6 +19,7 @@ import { wishService } from '@/services/wishService'
 import { AdicionarNoLugar } from '@/components/mapa/AdicionarNoLugar'
 import { ArvoreHorizontal, type NoDaArvore } from '@/components/mapa/ArvoreHorizontal'
 import { Dica } from '@/components/Dica'
+import { ToquesDoAvanco } from '@/components/ToquesDoAvanco'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
@@ -211,7 +212,11 @@ function Avancos({ itens, c }: { itens: MapaAvanco[]; c: Ctx }) {
           .filter(Boolean)
           .join(' · ')
         return (
-          <li key={a.id} className="flex items-center gap-1" data-avanco={a.id}>
+          <li key={a.id} data-avanco={a.id}>
+            <ToquesDoAvanco
+              avanco={{ id: a.id, titulo: a.titulo, quando: a.quando, repete: Boolean(a.rotina), esperando: espera }}
+              semToques={deOutro}
+            >
             <button
               type="button"
               disabled={c.concluindo !== null || deOutro}
@@ -250,6 +255,7 @@ function Avancos({ itens, c }: { itens: MapaAvanco[]; c: Ctx }) {
                 />
               </button>
             )}
+            </ToquesDoAvanco>
           </li>
         )
       })}

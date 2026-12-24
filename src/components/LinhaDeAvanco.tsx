@@ -6,6 +6,7 @@ import { fichaDoAvanco } from '@/lib/pegada/enderecos'
 import { ACTION_KIND_LABEL, type ActionItem, type ActionKind } from '@/types/execution'
 import { cn } from '@/lib/utils'
 import { ritmoEmPalavras, useRepeticao } from '@/lib/pegada/repeticao'
+import { ToquesDoAvanco } from '@/components/ToquesDoAvanco'
 
 interface Props {
   action: ActionItem
@@ -36,7 +37,17 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
     .filter(Boolean)
     .join(' · ')
   return (
-    <div className="flex items-center gap-1" data-avanco={action.id}>
+    <div data-avanco={action.id}>
+      <ToquesDoAvanco
+        avanco={{
+          id: action.id,
+          titulo: action.title,
+          quando: action.planned_date,
+          repete: Boolean(action.recurrence_series_id),
+          esperando: espera,
+        }}
+        semToques={feito || cancelado || Boolean(com)}
+      >
       <button
         type="button"
         disabled={ocupado || cancelado || Boolean(com)}
@@ -76,6 +87,7 @@ export function LinhaDeAvanco({ action, ocupado, onAlternar, com }: Props) {
           className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary"
         />
       )}
+      </ToquesDoAvanco>
     </div>
   )
 }

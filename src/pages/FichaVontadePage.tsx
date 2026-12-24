@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { fichaDoAvanco, fichaDoResultado } from '@/lib/pegada/enderecos'
 import { usePegadaMudou } from '@/lib/pegada/useMudou'
+import { ToquesDoAvanco } from '@/components/ToquesDoAvanco'
 import pb from '@/lib/pocketbase/client'
 import { notificarMudanca } from '@/services/actionService'
 import { wishService } from '@/services/wishService'
@@ -179,14 +180,24 @@ export function FichaVontadePage() {
             {avancos.length > 0 && (
               <div className="rounded-2xl border border-border bg-card p-2" data-avancos-da-vontade>
                 {avancos.map((a) => (
-                  <Link
+                  <ToquesDoAvanco
                     key={a.id}
+                    avanco={{
+                      id: a.id,
+                      titulo: a.title,
+                      quando: a.planned_date,
+                      repete: Boolean(a.recurrence_series_id),
+                      esperando: a.status === 'aguardando',
+                    }}
+                  >
+                  <Link
                     to={fichaDoAvanco(a.id)}
-                    className="flex min-h-11 flex-col justify-center rounded-xl px-2 py-1.5 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-xl px-2 py-1.5 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="break-words text-base font-medium text-foreground">{a.title}</span>
                     <span className="text-[13px] text-muted-foreground">Avanço ligado direto a esta vontade</span>
                   </Link>
+                  </ToquesDoAvanco>
                 ))}
               </div>
             )}

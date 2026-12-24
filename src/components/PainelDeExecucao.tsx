@@ -644,7 +644,7 @@ function HorasPorArea({ tempo }: { tempo: Execucao['tempo'] }) {
               <span
                 className={cn(
                   'block h-full rounded-full',
-                  a.tipo === 'vontade' ? 'bg-primary' : a.tipo === 'responsabilidade' ? 'bg-primary/60' : 'bg-muted-foreground/50',
+                  a.tipo === 'vontade' ? 'bg-faisca-tinta' : a.tipo === 'responsabilidade' ? 'bg-faisca-tinta/60' : 'bg-muted-foreground/50',
                 )}
                 style={{ width: `${Math.max(2, (a.minutos * 100) / maior)}%` }}
               />

@@ -8,7 +8,6 @@ import {
   Compass,
   Plus,
   Inbox,
-  Search,
   History,
   Bot,
   Settings,
@@ -25,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { PegadaNome, PegadaSimbolo } from '@/components/PegadaSimbolo'
 import { OQueFicouHost } from '@/components/OQueFicouHost'
 import { GlobalCaptureHost, abrirCaptura } from '@/components/GlobalCaptureHost'
-import { BuscaGlobal, abrirBusca } from '@/components/BuscaGlobal'
+import { BarraNoTopo, BuscaGlobal } from '@/components/BuscaGlobal'
 import { Sino } from '@/components/juntos/Sino'
 import { PropositoNoTopo } from '@/components/PropositoNoTopo'
 import { Destino, digitandoEmCampo, lugarDe } from '@/lib/pegada/lugar'
@@ -200,29 +199,6 @@ function usePendentesDaCaixa(): number {
   return pendentes
 }
 
-function BotaoBusca({ comTexto }: { comTexto?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={abrirBusca}
-      aria-label="Buscar em tudo"
-      className={cn(
-        'flex min-h-11 items-center gap-2 rounded-md border border-input text-sm text-muted-foreground transition-colors duration-200 hover:bg-secondary hover:text-foreground',
-        comTexto ? 'w-72 px-4' : 'w-11 justify-center',
-        FOCO,
-      )}
-    >
-      <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
-      {comTexto && (
-        <>
-          <span className="flex-1 text-left">Buscar em tudo</span>
-          <kbd className="rounded-md border border-input px-1.5 text-xs font-medium">/</kbd>
-        </>
-      )}
-    </button>
-  )
-}
-
 export default function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -320,15 +296,16 @@ export default function Layout() {
               <PegadaNome className="h-6 w-auto text-foreground" />
             </div>
             <div className="flex items-center gap-2">
-              <BotaoBusca />
+              <BarraNoTopo />
               <Sino />
               <ContextoChip />
               <ContaMenu />
             </div>
           </header>
-          {/* Computador: chip de contexto no topo do conteúdo */}
-          <div className="hidden items-center justify-end gap-3 px-10 pt-4 lg:flex">
-            <BotaoBusca comTexto />
+          {/* Computador: a Barra de comando no topo, com o sino e o contexto. */}
+          <div className="mx-auto hidden w-full max-w-[1080px] items-center gap-3 px-10 pb-2 pt-4 lg:flex">
+            <BarraNoTopo larga />
+            <span className="flex-1" aria-hidden="true" />
             <Sino />
             <ContextoChip />
           </div>

@@ -534,7 +534,7 @@ await passo('navegação: onde estou', async () => {
 
 await passo('busca global', async () => {
   await ir('/')
-  await page.getByRole('button', { name: 'Buscar em tudo' }).first().click()
+  await page.getByRole('button', { name: 'Buscar ou capturar' }).first().click()
   const busca = dialogo()
   await busca.locator('input').fill(nomes.resultado)
   const achado = busca.getByRole('group', { name: 'Resultados' }).getByRole('option').filter({ hasText: nomes.resultado }).first()
@@ -546,6 +546,23 @@ await passo('busca global', async () => {
   const trilha = page.locator('[data-trilha]')
   await trilha.waitFor()
   confere('a ficha mostra a trilha do fio, com o Mapa acima', (await trilha.innerText()).includes('Mapa') || (await trilha.locator('a').count()) > 0)
+})
+
+// 10e. Barra de comando: o que é escrito e enviado vira captura na Caixa.
+await passo('barra de comando: capturar', async () => {
+  await ir('/')
+  const dito = T('Pedido deixado pela barra')
+  await page.getByRole('button', { name: 'Buscar ou capturar' }).first().click()
+  const barra = dialogo()
+  await barra.locator('input').fill(dito)
+  const guardar = barra.locator('[data-capturar]')
+  await guardar.waitFor()
+  confere('a barra oferece guardar na Caixa o que foi escrito', (await guardar.innerText()).includes(dito))
+  await barra.getByRole('button', { name: 'Guardar na Caixa' }).click()
+  await barra.waitFor({ state: 'hidden' })
+  await ir('/caixa')
+  await page.getByText(dito).first().waitFor()
+  confere('o que foi enviado pela barra está na Caixa', true)
 })
 
 // 11. Ficha do avanço: editar e cancelar o avanço livre que veio da captura

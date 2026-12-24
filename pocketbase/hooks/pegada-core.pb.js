@@ -30,6 +30,7 @@ function pegadaRota(e) {
   var ai = require(__hooks + '/lib/gerado/metodo-ai.js')
   var ex = require(__hooks + '/lib/gerado/execucao.js')
   var mn = require(__hooks + '/lib/gerado/manha.js')
+  var cp = require(__hooks + '/lib/gerado/captura.js')
 
   var VERSION = '0.2.0'
   var MAX_ACTIVE_RESULTS = 7
@@ -55,6 +56,7 @@ function pegadaRota(e) {
     captures: { status: 'descartada' },
     responsibilities: { status: 'arquivada' },
     strategies: { status: 'arquivada' },
+    references: { status: 'removida' },
   }
 
   // ---------------------------------------------------------------- erros
@@ -2682,7 +2684,7 @@ function pegadaRota(e) {
       write: true,
       title: 'Processar captura',
       description:
-        "Transforma uma captura pendente em: 'avanco' (com ou sem fio), 'resultado' (ligado a uma vontade, a uma responsabilidade ou livre), 'vontade', 'responsabilidade' ou 'estrategia'. Em 'dados' vão os mesmos campos da operação de criação correspondente (criar_avanco, criar_resultado, criar_responsabilidade, criar_estrategia). Se dados.titulo faltar, usa o texto da captura. Para agentes, os destinos resultado, responsabilidade e estrategia viram proposta para o dono confirmar.",
+        "Transforma uma captura pendente em: 'avanco' (com ou sem fio), 'resultado' (ligado a uma vontade, a uma responsabilidade ou livre), 'vontade', 'responsabilidade' ou 'estrategia'. Em 'dados' vão os mesmos campos da operação de criação correspondente (criar_avanco, criar_resultado, criar_responsabilidade, criar_estrategia). Se dados.titulo faltar, o título é a primeira linha da captura, já sem a origem entre colchetes; não repita a origem no título. As outras linhas e a origem vão sozinhas para a nota do destino (no resultado, uma nota anexa). Resultado que não vai receber avanço agora vai direto para Depois com dados.situacao 'futuro', sem prazo. Para agentes, os destinos resultado, responsabilidade e estrategia viram proposta para o dono confirmar.",
       isChoice: function (input) {
         return str(input.destino) !== 'avanco'
       },
@@ -2706,8 +2708,19 @@ function pegadaRota(e) {
           input.dados && typeof input.dados === 'object'
             ? JSON.parse(JSON.stringify(input.dados))
             : {}
-        if (!str(dados.titulo)) dados.titulo = c.getString('raw_text').slice(0, 200)
         var destino = str(input.destino)
+        // Captura limpa: o título fica sem a origem; o resto e a origem vão
+        // para a nota, a não ser que quem processa já traga a nota pronta.
+        var bruto = c.getString('raw_text')
+        var limpa = cp.limparCaptura(bruto, destino === 'avanco' || destino === 'resultado' ? 5000 : 3000)
+        if (!str(dados.titulo)) dados.titulo = limpa.titulo || bruto.slice(0, 200)
+        var notaDoResultado = ''
+        if (limpa.nota) {
+          if (destino === 'avanco') {
+            if (!str(dados.nota) && !str(dados.descricao)) dados.nota = limpa.nota
+          } else if (destino === 'resultado') notaDoResultado = limpa.nota
+          else if (!str(dados.descricao)) dados.descricao = limpa.nota
+        }
         var map = {
           avanco: ['criar_avanco', 'convertida_acao', 'converted_action_id', 'avanco_id'],
           resultado: [
@@ -2736,6 +2749,15 @@ function pegadaRota(e) {
             'destino deve ser avanco, resultado, vontade, responsabilidade ou estrategia.',
           )
         var out = OPS[map[0]].run(ctx, dados)
+        if (notaDoResultado)
+          ctx.create('references', {
+            element_type: 'resultado',
+            element_id: out.resultado_id,
+            kind: 'nota',
+            title: 'Da captura',
+            body: notaDoResultado,
+            status: 'ativa',
+          })
         var patch = { status: map[1] }
         patch[map[2]] = out[map[3]]
         ctx.update(c, patch)
@@ -6489,7 +6511,7 @@ function pegadaRota(e) {
     { a_pessoa_diz: 'O que eu faço agora para chegar em X? / quebra esse resultado para mim', voce: 'ver_rodada com o resultado. Proponha a próxima parada e até cinco avanços; depois do sim, criar_rodada. Nunca o caminho inteiro.' },
     { a_pessoa_diz: 'Tenho resultado demais / esse é de longo prazo', voce: 'O limite conta só os que estão em movimento. O longo fica inteiro; se não vai receber avanço agora, decidir_resultado com futuro (Depois).' },
     { a_pessoa_diz: 'Estou esperando fulano', voce: 'mudar_situacao_avanco para esperando (ou criar_avanco com aguardando), com de quem e cobrar_em. Pergunte "cobro quando?".' },
-    { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
+    { a_pessoa_diz: 'Traz minhas tarefas de outro app / limpa minha Caixa', voce: 'executar_em_lote com capturar, a origem entre colchetes no começo de cada texto. Ao processar, não escreva a origem no título: processar_captura já tira os colchetes e guarda a origem na nota. Para limpar: listar_capturas, agrupar, propor um destino por grupo, esperar o sim, executar_em_lote.' },
     { a_pessoa_diz: 'Isso não é para agora', voce: 'mudar_situacao_avanco para depois (o avanço fica aberto e sem data), ou decidir_resultado com futuro.' },
     { a_pessoa_diz: 'Como estou indo?', voce: 'ver_roteiro com momento semana, depois ver_resumo_semana.' },
     {
